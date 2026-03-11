@@ -63,11 +63,40 @@ Piecemeal <- R6Class("Piecemeal",
     .split = c(1L, 1L),
     .error = "auto",
     .toclean = FALSE,
-    .done = function() list.files(private$.outdir, ".*\\.rds$", full.names = TRUE, recursive = TRUE),
+    .done = function() {
+      # Get individual .rds files
+      cli_progress_message("Finding individual runs")
+      files <- list.files(private$.outdir, ".*\\.rds$", full.names = TRUE, recursive = TRUE)
+      cli_progress_done()
+
+      # Get files from consolidated database
+      cli_progress_message("Finding consolidated runs")
+      con <- db_connect(private$.outdir)
+      if (!is.null(con)) {
+        on.exit(DBI::dbDisconnect(con))
+        # Interrupted consolidation may result in an rds file inserted
+        # into the database but not deleted, so make sure it's only
+        # listed once.
+        db_files <- db_list_filenames(con) |> setdiff(basename(files))
+        # Return full paths for consistency (use a virtual path prefix)
+        db_files <- file.path(private$.outdir, ".consolidated", db_files)
+        files <- c(files, db_files)
+      }
+      cli_progress_done()
+
+      files
+    },
     .doing = function() {
-      list.files(private$.outdir, ".*\\.rds.lock$",
-                 full.names = TRUE, recursive = TRUE) |>
-        keep(is_locked)
+      cli_progress_message("Finding running workers")
+      files <- list.files(private$.outdir, ".*\\.rds.lock$",
+                          full.names = TRUE, recursive = TRUE)
+      cli_progress_done()
+      ## This is done because purrr::keep() doesn't (officially)
+      ## support .progress= arguments. See
+      ## https://github.com/tidyverse/purrr/issues/1249 .
+      ##
+      ## TODO: Check that this is still the case before each release.
+      files[map_lgl(files, is_locked, .progress = "Confirming running workers")]
     },
     .check_args = function(which = TRUE) {
       anames <- suppressWarnings(names(formals(private$.worker)))
@@ -95,6 +124,24 @@ Piecemeal <- R6Class("Piecemeal",
                    stop(e)
                  })
       }
+    },
+    .eta = function(window = 3600, done, doing) {
+      if(is(window, "difftime")) window <- as.numeric(window, units = "secs")
+
+      inprog <- length(doing) # Not used in the calculation.
+
+      total <- max(1, length(private$.treatments)) * length(private$.seeds)
+      left <- total - length(done)
+
+      mtimes <- get_file_mtimes(private$.outdir, done)
+      mtimes <- mtimes[mtimes >= max(mtimes) - window]
+
+      recent <- length(mtimes) - 1
+      window <- as.numeric(max(mtimes) - min(mtimes), units = "secs")
+
+      cost <- window / recent
+      structure(list(window = window, recent = recent, cost = cost, rate = 1/cost, left = left * cost, eta = Sys.time() + left * cost, inprog = inprog),
+                class = "Piecemeal_eta", outdir = private$.outdir)
     }
   ),
 
@@ -103,7 +150,7 @@ Piecemeal <- R6Class("Piecemeal",
     #' @description Create a new `Piecemeal` instance.
     #' @param outdir the directory to hold the partial simulation results.
     initialize = function(outdir) {
-      private$.outdir <- outdir
+      private$.outdir <- gsub("/$", "", outdir)
     },
 
     #' @description Cluster settings for the piecemeal run.
@@ -111,7 +158,9 @@ Piecemeal <- R6Class("Piecemeal",
     cluster = function(...) {
       spec <- list(...)
       if(length(spec) == 1L && (is.null(spec[[1]]) || is(spec[[1]], "cluster"))) private$.cl_setup <- spec[[1]]
-      else private$.cl_setup <- spec
+      else private$.cl_setup <-
+             if (hasName(spec, "setup_timeout")) spec
+             else c(spec, list(setup_timeout = 3600))
       invisible(self)
     },
 
@@ -264,15 +313,16 @@ Piecemeal <- R6Class("Piecemeal",
     #' \item{`config`}{miscellaneous configuration settings such as the file name}
     #' }
     result_list = function(n = Inf, trt_tf = identity, out_tf = identity) {
+      con <- db_connect(private$.outdir)
       done <- private$.done()
       n <- min(n, length(done))
       i <- seq(1, length(done), length.out = n) |> round()
       map(done[i],
           if(identical(trt_tf, identity) && identical(out_tf, identity))
-            function(fn) c(safe_readRDS(fn, verbose = TRUE), rds = fn)
+            function(fn) c(read_result(private$.outdir, fn, con), rds = fn)
           else
             function(fn) {
-              o <- safe_readRDS(fn, verbose = TRUE)
+              o <- read_result(private$.outdir, fn, con)
               o$treatment <- trt_tf(o$treatment)
               if (o$OK) o$output <- out_tf(o$output)
               c(o, rds = fn)
@@ -340,12 +390,25 @@ Piecemeal <- R6Class("Piecemeal",
 
     #' @description List the configurations for which the worker function failed.
     erred = function() {
+      con <- db_connect(private$.outdir)
+
       private$.done() |>
         map(function(fn) {
-          o <- safe_readRDS(fn)
+          o <- read_result(private$.outdir, fn, con)
           if(o$OK) NULL else o
         }) |>
         compact()
+    },
+
+    #' @description Consolidate successful run result files into a SQLite database.
+    #' @details This method consolidates individual RDS result files into a single database to reduce inode usage. Only successful runs (where `OK = TRUE`) are consolidated. This function is safe to run while simulations are running and to interrupt (using \kbd{CTRL-C} or analogous) and resume, but only one consolidation may be run at the same time. Consolidated and unconsolidated results can be accessed transparently.
+    #' @return Invisibly, the number of files consolidated.
+    consolidate = function() {
+      count <- consolidate_results(private$.outdir)
+      if (count > 0) {
+        message(sprintf("Consolidation complete: %d files consolidated.", count))
+      }
+      invisible(count)
     },
 
     #' @description Set miscellaneous options.
@@ -414,23 +477,45 @@ Piecemeal <- R6Class("Piecemeal",
     #' @description Summarise the current status of the simulation, including the number of runs succeeded, the number of runs still to be done, the number of runs currently running, the errors encountered, and, if started, the estimated time to completion at the current rate.
     #' @param ... additional arguments, currently passed to `Piecemeal$eta()`.
     status = function(...) {
-      # We only want the output if it's an error.
-      l <- self$result_list(trt_tf = \(trt) NULL, out_tf = \(out) if(is(out, "try-error")) out else NULL)
-      Result <- map_chr(l, function(o)
-        if(o$OK) "Done"
-        else if(is.null(o$config)) "Corrupted"
-        else trimws(o$output) # the error message
-        )
+      # Get all done files
+      done <- private$.done()
+      
+      # Separate consolidated from individual files
+      # Consolidated files are in the database and have .consolidated directory in their path
+      # Use .Platform$file.sep to handle both Unix (/) and Windows (\) separators
+      consolidated_pattern <- paste0(.Platform$file.sep, ".consolidated", .Platform$file.sep)
+      is_consolidated <- grepl(consolidated_pattern, done, fixed = TRUE)
+      
+      # For consolidated files, we know they're successful (only successful runs get consolidated)
+      n_consolidated <- sum(is_consolidated)
+      
+      # For individual files, we need to check their status
+      individual_files <- done[!is_consolidated]
+      Result <- character(0)
+      
+      if (length(individual_files) > 0) {
+        # Read only individual files to check their status
+        Result <- map_chr(individual_files, function(fn) {
+          o <- safe_readRDS(fn)
+          if(o$OK) "Done"
+          else if(is.null(o$config)) "Corrupted"
+          else trimws(o$output) # the error message
+        }, .progress = "Checking individual results")
+      }
+      
+      # Add all successful consolidated runs as "Done"
+      Result <- c(Result, rep_len("Done", n_consolidated))
 
       total <- max(1, length(private$.treatments)) * length(private$.seeds)
-      inprog <- length(private$.doing())
+      doing <- private$.doing()
+      inprog <- length(doing)
       Result <- c(Result,
                   rep_len("Running (approx.)", inprog),
-                  rep_len("ToDo", max(0, total - length(l) - inprog)))
+                  rep_len("ToDo", max(0, total - length(done) - inprog)))
 
       o <- table(Result)
       attr(o, "outdir") <- private$.outdir
-      if ("Done" %in% o) attr(o, "eta") <- self$eta(...)
+      if ("Done" %in% names(o)) attr(o, "eta") <- private$.eta(..., done = done, doing = doing)
       class(o) <- c("Piecemeal_status", class(o))
       o
     },
@@ -441,25 +526,7 @@ Piecemeal <- R6Class("Piecemeal",
     #' @note The estimation method is a simple ratio, so it may be biased under some circumstances. Also, it does not check if the runs have been completed successfully.
     #' @return A list with elements `window`, `recent`, `cost`, `left`, `rate`, and `eta`, containing, respectively, the time window, the number of runs completed in this time, the average time per completion, the estimated time left (all in seconds), the corresponding rate (in Hertz), and the expected time of completion.
     eta = function(window = 3600) {
-      if(is(window, "difftime")) window <- as.numeric(window, units = "secs")
-
-      done <- private$.done()
-      inprog <- length(private$.doing()) # Not used in the calculation.
-
-      total <- max(1, length(private$.treatments)) * length(private$.seeds)
-      left <- total - length(done)
-
-      mtimes <- done |>
-        file.info(extra_cols = FALSE) |>
-        pluck("mtime")
-      mtimes <- mtimes[mtimes >= max(mtimes) - window]
-
-      recent <- length(mtimes) - 1
-      window <- as.numeric(max(mtimes) - min(mtimes), units = "secs")
-
-      cost <- window / recent
-      structure(list(window = window, recent = recent, cost = cost, rate = 1/cost, left = left * cost, eta = Sys.time() + left * cost, inprog = inprog),
-                class = "Piecemeal_eta", outdir = private$.outdir)
+      private$.eta(window, private$.done(), private$.doing())
     }
   )
   )
@@ -521,10 +588,12 @@ find_rate_unit <- function(hz) {
          else if(hz >= 1/60/60) "hour"
          else "day"
 
-  structure(hz * switch(per, sec = 1, min = 60, hour = 60*60, day = 24*60*60), per = per, class = "rate")
+  structure(hz * switch(per, sec = 1, min = 60, hour = 60*60, day = 24*60*60), per = per, class = "piecemeal_rate")
 }
 
-format.rate <- function(x, ...) {
+#' @noRd
+#' @export
+format.piecemeal_rate <- function(x, ...) {
   paste(format(as.numeric(x), ...), "per", attr(x, "per"))
 }
 
@@ -578,22 +647,35 @@ is_locked <- function(path) {
   # No lock file -> not locked.
   if (!file.exists(path)) return(FALSE)
 
-  lock <- filelock::lock(path, timeout = 0)
+  check_lock <- function(path) {
+    lock <- filelock::lock(path, timeout = 0)
 
-  # Lock attempt unsuccessful -> locked
-  if (is.null(lock)) return(TRUE)
+    # Lock attempt unsuccessful -> locked
+    if (is.null(lock)) return(TRUE)
 
-  # Delete and unlock -> unlocked
-  unlink(path)
-  filelock::unlock(lock)
-  FALSE
+    # Delete and unlock -> unlocked
+    unlink(path)
+    filelock::unlock(lock)
+    FALSE
+  }
+
+  ## filelock::lock() leaks file descriptors
+  ## (https://github.com/r-lib/filelock/issues/28), so this is a
+  ## workaround at least on Unix-alikes: the file descriptor will be
+  ## closed with the child process.
+  if (.Platform$OS.type == "unix")
+    parallel::mccollect(parallel::mcparallel(check_lock(path)))
+  else check_lock(path)
 }
+
+# Empty result structure for missing/corrupted files
+empty_result <- list(seed = NULL, treatment = NULL, output = NULL, config = NULL, OK = FALSE)
 
 safe_readRDS <- function(file, ..., verbose = FALSE) {
   tryCatch(readRDS(file, ...),
            error = function(e) {
              if(verbose) message("Run file ", sQuote(file), " is corrupted. This should never happen.")
-             list(seed = NULL, treatment = NULL, output = NULL, config = NULL, OK = FALSE)
+             empty_result
            })
 }
 
@@ -604,18 +686,26 @@ run_config <- function(config, error, env = NULL) {
   fn <- config$fn
   subdirs <- config$subdirs
   dn <- do.call(file.path, c(list(outdir), subdirs))
-  dir.create(dn, recursive = TRUE, showWarnings = FALSE)
   fn <- file.path(dn, fn)
 
-  if(file.exists(fn)) return(paste(fn, "SKIPPED", sep = "\n")) # If this treatment + seed combination has been run, move on.
+  # If this treatment + seed combination has been run, move on.
+  if (file.exists(fn) || db_has_result(outdir, fn)) return(paste(fn, "SKIPPED", sep = "\n"))
 
   # Or, if it's already being run by another process, move on; otherwise, lock it.
+  #
+  # Here, the containing directory is created nonempty so that
+  # file.remove() run by consolidate_results() cannot remove it before
+  # lock() gets a chance to create a file in it. Once a lock file is
+  # in place (if it wasn't already), we can remove the placeholder
+  # subdirectory.
+  dir.create(dl <- file.path(dn, "dirlock"), recursive = TRUE, showWarnings = FALSE)
   fnlock <- filelock::lock(paste0(fn, ".lock"), timeout = 0)
+  suppressWarnings(try(unlink(dl, recursive = TRUE), silent = TRUE))
+  if(is.null(fnlock)) return(paste(fn, "SKIPPED", sep = "\n"))
   on.exit({
     filelock::unlock(fnlock)
     unlink(paste0(fn, ".lock"))
   })
-  if(is.null(fnlock)) return(paste(fn, "SKIPPED", sep = "\n"))
 
   treatment <- config$treatment
   config$treatment <- NULL
