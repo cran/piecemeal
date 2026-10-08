@@ -343,6 +343,12 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 
 
+<p>Quick note: This vignette is intended to demonstrate one possible way
+debugging of this code might have gone. Because some parts of this
+process are stochastic (even outside the worker function) we set a
+starting seed that will provide the most informative series of
+results.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span></code></pre></div>
 <p>Suppose that we want to simulate a function of two variables, <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>, for every combination of <span class="math inline">\(x = 1, 2\)</span> and <span class="math inline">\(y = 1, 3, 9, 27\)</span>, in a factorial
 design.</p>
 <p>The function ultimately returns <span class="math inline">\(x\times
@@ -354,468 +360,510 @@ cause it to crash if the sum of the product and the hundredths digit of
 the random number is divisible by 4, with an error message that depends
 on the remainder of dividing it by 8.</p>
 <p>Here it is:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>a <span class="ot">&lt;-</span> <span class="dv">8</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="cf">function</span>(x, y) {</span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>  p <span class="ot">&lt;-</span> x<span class="sc">*</span>y</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>  u <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">1</span>)</span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>  errcond <span class="ot">&lt;-</span> p <span class="sc">+</span> <span class="fu">floor</span>(u <span class="sc">*</span> <span class="dv">100</span>) <span class="sc">%%</span> <span class="dv">10</span> <span class="sc">+</span> a</span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>  <span class="cf">if</span>(errcond <span class="sc">%%</span> <span class="dv">4</span> <span class="sc">==</span> <span class="dv">0</span>) <span class="fu">stop</span>(<span class="st">&quot;condition &quot;</span>, errcond <span class="sc">%%</span> <span class="dv">8</span>, <span class="at">call. =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>  <span class="co"># rlang::dbl</span></span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>  <span class="fu">dbl</span>(<span class="at">p =</span> p, <span class="at">u =</span> u)</span>
-<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>}</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>a <span class="ot">&lt;-</span> <span class="dv">8</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="cf">function</span>(x, y) {</span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  p <span class="ot">&lt;-</span> x<span class="sc">*</span>y</span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  u <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">1</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>  errcond <span class="ot">&lt;-</span> p <span class="sc">+</span> <span class="fu">floor</span>(u <span class="sc">*</span> <span class="dv">100</span>) <span class="sc">%%</span> <span class="dv">10</span> <span class="sc">+</span> a</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>  <span class="cf">if</span>(errcond <span class="sc">%%</span> <span class="dv">4</span> <span class="sc">==</span> <span class="dv">0</span>) <span class="fu">stop</span>(<span class="st">&quot;condition &quot;</span>, errcond <span class="sc">%%</span> <span class="dv">8</span>, <span class="at">call. =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a>  <span class="co"># rlang::dbl</span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a>  <span class="fu">dbl</span>(<span class="at">p =</span> p, <span class="at">u =</span> u)</span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>}</span></code></pre></div>
 <p>We begin by setting the directory for run results. We will use R’s
-temporary directory:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>outdir <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempdir</span>(), <span class="st">&quot;piecemeal_demo&quot;</span>)</span></code></pre></div>
+temporary directory for this demonstration:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>outdir <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempdir</span>(), <span class="st">&quot;piecemeal_demo&quot;</span>)</span></code></pre></div>
 <p>Initialise the <code>Piecemeal</code> object.</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>sim <span class="ot">&lt;-</span> piecemeal<span class="sc">::</span><span class="fu">init</span>(outdir) <span class="co"># short for `piecemeal::Piecemeal$new(outdir)`</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>sim <span class="ot">&lt;-</span> piecemeal<span class="sc">::</span><span class="fu">init</span>(outdir) <span class="co"># short for `piecemeal::Piecemeal$new(outdir)`</span></span></code></pre></div>
 <p>The following will clear all simulation results.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">reset</span>()</span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">reset</span>()</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span></code></pre></div>
 <p>The cluster has 2 nodes. (We could also pass a preexisting
 <code>cluster</code> object.)</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">cluster</span>(<span class="dv">2</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">cluster</span>(<span class="dv">2</span>)</span></code></pre></div>
 <p>Set a factorial design with <span class="math inline">\(x = 1,
 2\)</span> and <span class="math inline">\(y = 1, 3, 9, 27\)</span>:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">factorial</span>(<span class="at">x =</span> <span class="dv">2</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">1</span>), <span class="at">y =</span> <span class="dv">3</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">3</span>))</span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">factorial</span>(<span class="at">x =</span> <span class="dv">2</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">1</span>), <span class="at">y =</span> <span class="dv">3</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">3</span>))</span></code></pre></div>
 <p>Use 3 replications per combination of <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">nrep</span>(<span class="dv">3</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">nrep</span>(<span class="dv">3</span>)</span></code></pre></div>
 <p>Set the function to be called for each treatment combination:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">worker</span>(f)</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">worker</span>(f)</span></code></pre></div>
 <p>Here is our set up so far:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>sim</span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpeqR4vl/piecemeal_demo </span></span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; Design: 8 treatment configurations by 3 seeds = 24 runs</span></span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt; No cluster set up.</span></span>
-<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; Call for each configuration and seed:</span></span>
-<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt;   function (x, y) </span></span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt;   {</span></span>
-<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt;       p &lt;- x * y</span></span>
-<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a><span class="co">#&gt;       u &lt;- runif(1)</span></span>
-<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co">#&gt;       errcond &lt;- p + floor(u * 100)%%10 + a</span></span>
-<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a><span class="co">#&gt;       if (errcond%%4 == 0) </span></span>
-<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a><span class="co">#&gt;           stop(&quot;condition &quot;, errcond%%8, call. = FALSE)</span></span>
-<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a><span class="co">#&gt;       dbl(p = p, u = u)</span></span>
-<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a><span class="co">#&gt;   } </span></span>
-<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt; Options:</span></span>
-<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt;   directory split: 1 level(s) by treatment and 1 level(s) by seed</span></span>
-<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt;   errored runs: auto </span></span>
-<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt; Ready to execute? Yes.</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>sim</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpGEUHQA/piecemeal_demo </span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">#&gt; Design: 8 treatment configurations by 3 seeds = 24 runs</span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt; No cluster set up.</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt; Call for each configuration and seed:</span></span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a><span class="co">#&gt;   function (x, y) </span></span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="co">#&gt;   {</span></span>
+<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a><span class="co">#&gt;       p &lt;- x * y</span></span>
+<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a><span class="co">#&gt;       u &lt;- runif(1)</span></span>
+<span id="cb10-14"><a href="#cb10-14" tabindex="-1"></a><span class="co">#&gt;       errcond &lt;- p + floor(u * 100)%%10 + a</span></span>
+<span id="cb10-15"><a href="#cb10-15" tabindex="-1"></a><span class="co">#&gt;       if (errcond%%4 == 0) </span></span>
+<span id="cb10-16"><a href="#cb10-16" tabindex="-1"></a><span class="co">#&gt;           stop(&quot;condition &quot;, errcond%%8, call. = FALSE)</span></span>
+<span id="cb10-17"><a href="#cb10-17" tabindex="-1"></a><span class="co">#&gt;       dbl(p = p, u = u)</span></span>
+<span id="cb10-18"><a href="#cb10-18" tabindex="-1"></a><span class="co">#&gt;   } </span></span>
+<span id="cb10-19"><a href="#cb10-19" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-20"><a href="#cb10-20" tabindex="-1"></a><span class="co">#&gt; Options:</span></span>
+<span id="cb10-21"><a href="#cb10-21" tabindex="-1"></a><span class="co">#&gt;   directory split: 1 level(s) by treatment and 1 level(s) by seed</span></span>
+<span id="cb10-22"><a href="#cb10-22" tabindex="-1"></a><span class="co">#&gt;   errored runs: auto </span></span>
+<span id="cb10-23"><a href="#cb10-23" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb10-24"><a href="#cb10-24" tabindex="-1"></a><span class="co">#&gt; Ready to execute? Yes.</span></span></code></pre></div>
 <p>Note that we could have chained all these together:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>sim<span class="sc">$</span></span>
-<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>  <span class="fu">cluster</span>(<span class="dv">2</span>)<span class="sc">$</span></span>
-<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>  <span class="fu">factorial</span>(<span class="at">x =</span> <span class="dv">2</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">1</span>), <span class="at">y =</span> <span class="dv">3</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">3</span>))<span class="sc">$</span></span>
-<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>  <span class="fu">nrep</span>(<span class="dv">3</span>)<span class="sc">$</span></span>
-<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a>  <span class="fu">worker</span>(f)</span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>sim<span class="sc">$</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  <span class="fu">cluster</span>(<span class="dv">2</span>)<span class="sc">$</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="fu">factorial</span>(<span class="at">x =</span> <span class="dv">2</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">1</span>), <span class="at">y =</span> <span class="dv">3</span><span class="sc">^</span>(<span class="dv">0</span><span class="sc">:</span><span class="dv">3</span>))<span class="sc">$</span></span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>  <span class="fu">nrep</span>(<span class="dv">3</span>)<span class="sc">$</span></span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>  <span class="fu">worker</span>(f)</span></code></pre></div>
 <p>We can obtain a list of configurations (combinations of treatment and
 seed) to be run. (Here, first two are shown.)</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">head</span>(sim<span class="sc">$</span><span class="fu">todo</span>(), <span class="dv">2</span>)</span>
-<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
-<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a><span class="co">#&gt; [[1]]$seed</span></span>
-<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment</span></span>
-<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$x</span></span>
-<span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$y</span></span>
-<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb11-14"><a href="#cb11-14" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-15"><a href="#cb11-15" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
-<span id="cb11-16"><a href="#cb11-16" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17c1942f162d67ae0ffcaf64a3e546ce&quot;</span></span>
-<span id="cb11-17"><a href="#cb11-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-18"><a href="#cb11-18" tabindex="-1"></a><span class="co">#&gt; [[1]]$fn</span></span>
-<span id="cb11-19"><a href="#cb11-19" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17c1942f162d67ae0ffcaf64a3e546ce.1.rds&quot;</span></span>
-<span id="cb11-20"><a href="#cb11-20" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-21"><a href="#cb11-21" tabindex="-1"></a><span class="co">#&gt; [[1]]$subdirs</span></span>
-<span id="cb11-22"><a href="#cb11-22" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17&quot; &quot;1&quot; </span></span>
-<span id="cb11-23"><a href="#cb11-23" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-24"><a href="#cb11-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-25"><a href="#cb11-25" tabindex="-1"></a><span class="co">#&gt; [[2]]</span></span>
-<span id="cb11-26"><a href="#cb11-26" tabindex="-1"></a><span class="co">#&gt; [[2]]$seed</span></span>
-<span id="cb11-27"><a href="#cb11-27" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
-<span id="cb11-28"><a href="#cb11-28" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-29"><a href="#cb11-29" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment</span></span>
-<span id="cb11-30"><a href="#cb11-30" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$x</span></span>
-<span id="cb11-31"><a href="#cb11-31" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb11-32"><a href="#cb11-32" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-33"><a href="#cb11-33" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$y</span></span>
-<span id="cb11-34"><a href="#cb11-34" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb11-35"><a href="#cb11-35" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-36"><a href="#cb11-36" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
-<span id="cb11-37"><a href="#cb11-37" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17c1942f162d67ae0ffcaf64a3e546ce&quot;</span></span>
-<span id="cb11-38"><a href="#cb11-38" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-39"><a href="#cb11-39" tabindex="-1"></a><span class="co">#&gt; [[2]]$fn</span></span>
-<span id="cb11-40"><a href="#cb11-40" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17c1942f162d67ae0ffcaf64a3e546ce.2.rds&quot;</span></span>
-<span id="cb11-41"><a href="#cb11-41" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb11-42"><a href="#cb11-42" tabindex="-1"></a><span class="co">#&gt; [[2]]$subdirs</span></span>
-<span id="cb11-43"><a href="#cb11-43" tabindex="-1"></a><span class="co">#&gt; [1] &quot;17&quot; &quot;2&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="fu">head</span>(sim<span class="sc">$</span><span class="fu">todo</span>(), <span class="dv">2</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a><span class="co">#&gt; [[1]]$seed</span></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment</span></span>
+<span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$x</span></span>
+<span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-11"><a href="#cb12-11" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$y</span></span>
+<span id="cb12-12"><a href="#cb12-12" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb12-13"><a href="#cb12-13" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-14"><a href="#cb12-14" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
+<span id="cb12-15"><a href="#cb12-15" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada&quot;</span></span>
+<span id="cb12-16"><a href="#cb12-16" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-17"><a href="#cb12-17" tabindex="-1"></a><span class="co">#&gt; [[1]]$fn</span></span>
+<span id="cb12-18"><a href="#cb12-18" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada.1.rds&quot;</span></span>
+<span id="cb12-19"><a href="#cb12-19" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-20"><a href="#cb12-20" tabindex="-1"></a><span class="co">#&gt; [[1]]$subdirs</span></span>
+<span id="cb12-21"><a href="#cb12-21" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5&quot; &quot;1&quot; </span></span>
+<span id="cb12-22"><a href="#cb12-22" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-23"><a href="#cb12-23" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-24"><a href="#cb12-24" tabindex="-1"></a><span class="co">#&gt; [[2]]</span></span>
+<span id="cb12-25"><a href="#cb12-25" tabindex="-1"></a><span class="co">#&gt; [[2]]$seed</span></span>
+<span id="cb12-26"><a href="#cb12-26" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
+<span id="cb12-27"><a href="#cb12-27" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-28"><a href="#cb12-28" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment</span></span>
+<span id="cb12-29"><a href="#cb12-29" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$x</span></span>
+<span id="cb12-30"><a href="#cb12-30" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb12-31"><a href="#cb12-31" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-32"><a href="#cb12-32" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$y</span></span>
+<span id="cb12-33"><a href="#cb12-33" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb12-34"><a href="#cb12-34" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-35"><a href="#cb12-35" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
+<span id="cb12-36"><a href="#cb12-36" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada&quot;</span></span>
+<span id="cb12-37"><a href="#cb12-37" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-38"><a href="#cb12-38" tabindex="-1"></a><span class="co">#&gt; [[2]]$fn</span></span>
+<span id="cb12-39"><a href="#cb12-39" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada.2.rds&quot;</span></span>
+<span id="cb12-40"><a href="#cb12-40" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb12-41"><a href="#cb12-41" tabindex="-1"></a><span class="co">#&gt; [[2]]$subdirs</span></span>
+<span id="cb12-42"><a href="#cb12-42" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5&quot; &quot;2&quot;</span></span></code></pre></div>
+<p>Let’s try a quick test run. The following will run the worker for a
+random configuration on the local system (ignoring the cluster
+settings). It can be useful to test for basic problems before submitting
+the batch job, though it is likely to work best when the individual runs
+are relatively short.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">test</span>()</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="co">#&gt; ── Running configuration &quot;cd548e90fc70067d87a8e7b66a920ba1&quot; ────────── seed 1 ──</span></span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="co">#&gt; Error in `map()`:</span></span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a><span class="co">#&gt; ℹ In index: 1.</span></span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="co">#&gt; Caused by error in `&lt;worker&gt;`:</span></span>
+<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a><span class="co">#&gt; ! object &#39;a&#39; not found</span></span></code></pre></div>
+<p>(Each treatment is identified by a hash which can be used to
+reference it for future evaluations of <code>$test()</code> if
+desired.)</p>
+<p>Notice that despite running locally, the worker function can’t see
+the variable <code>a</code>. This is because we want the results of
+<code>$test()</code> to be as representative as possible of what would
+happen if we were to run it on a cluster. (Note that certain aspects of
+system setup, such as which libraries are loaded, cannot be replicated
+exactly while allowing interactive debugging.)</p>
+<p>We need to export <code>a</code> to the worker nodes and test
+again:</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">export_vars</span>(<span class="st">&quot;a&quot;</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">test</span>()</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="co">#&gt; ── Running configuration &quot;214c32b04c7319f2a0a5e53ec022240e&quot; ────────── seed 1 ──</span></span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="co">#&gt; Error in `map()`:</span></span>
+<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a><span class="co">#&gt; ℹ In index: 1.</span></span>
+<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="co">#&gt; Caused by error in `dbl()`:</span></span>
+<span id="cb14-8"><a href="#cb14-8" tabindex="-1"></a><span class="co">#&gt; ! could not find function &quot;dbl&quot;</span></span></code></pre></div>
+<p>We now have a complaint that we haven’t loaded the <code>rlang</code>
+package. Let’s fix that:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">setup</span>({<span class="fu">library</span>(rlang)})</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">test</span>()</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a><span class="co">#&gt; ── Running configuration &quot;d5b52728060d2c841d2a84fb1e9aaada&quot; ────────── seed 1 ──</span></span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
+<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a><span class="co">#&gt; [[1]]$seed</span></span>
+<span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-9"><a href="#cb15-9" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment</span></span>
+<span id="cb15-10"><a href="#cb15-10" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$x</span></span>
+<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb15-12"><a href="#cb15-12" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-13"><a href="#cb15-13" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$y</span></span>
+<span id="cb15-14"><a href="#cb15-14" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb15-15"><a href="#cb15-15" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-16"><a href="#cb15-16" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
+<span id="cb15-17"><a href="#cb15-17" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada&quot;</span></span>
+<span id="cb15-18"><a href="#cb15-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-19"><a href="#cb15-19" tabindex="-1"></a><span class="co">#&gt; [[1]]$fn</span></span>
+<span id="cb15-20"><a href="#cb15-20" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5b52728060d2c841d2a84fb1e9aaada.1.rds&quot;</span></span>
+<span id="cb15-21"><a href="#cb15-21" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-22"><a href="#cb15-22" tabindex="-1"></a><span class="co">#&gt; [[1]]$subdirs</span></span>
+<span id="cb15-23"><a href="#cb15-23" tabindex="-1"></a><span class="co">#&gt; [1] &quot;d5&quot; &quot;1&quot; </span></span>
+<span id="cb15-24"><a href="#cb15-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb15-25"><a href="#cb15-25" tabindex="-1"></a><span class="co">#&gt; [[1]]$output</span></span>
+<span id="cb15-26"><a href="#cb15-26" tabindex="-1"></a><span class="co">#&gt;         p         u </span></span>
+<span id="cb15-27"><a href="#cb15-27" tabindex="-1"></a><span class="co">#&gt; 1.0000000 0.2655087</span></span></code></pre></div>
+<p>It works (assuming you are using the same random seed as this
+vignette)!</p>
 <p>We can now execute this setup. It will print a summary of the results
 of each run.</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co">#&gt; Starting 24 runs. (0 already done.)</span></span>
-<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co">#&gt;                                                       Status Runs</span></span>
-<span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a><span class="co">#&gt; 1                                        Error : condition 0    4</span></span>
-<span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a><span class="co">#&gt; 2                                        Error : condition 4    4</span></span>
-<span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a><span class="co">#&gt; 3 Error in dbl(p = p, u = u) : could not find function &quot;dbl&quot;   16</span></span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a><span class="co">#&gt; ℹ Starting 24 runs (0 already done).</span></span>
+<span id="cb16-5"><a href="#cb16-5" tabindex="-1"></a><span class="co">#&gt; Run summary:</span></span>
+<span id="cb16-6"><a href="#cb16-6" tabindex="-1"></a><span class="co">#&gt;   Error : condition 0: 4</span></span>
+<span id="cb16-7"><a href="#cb16-7" tabindex="-1"></a><span class="co">#&gt;   Error : condition 4: 4</span></span>
+<span id="cb16-8"><a href="#cb16-8" tabindex="-1"></a><span class="co">#&gt;   OK: 16</span></span></code></pre></div>
 <p>We can also view a summary of completed, pending, and ongoing runs
 any time. If any runs have been completed, an estimated time to finish
 the rest at the current rate will also be estimated.</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">status</span>() <span class="co"># or summary(sim)</span></span>
-<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="co">#&gt; Finding running workers</span></span>
-<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
-<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpeqR4vl/piecemeal_demo </span></span>
-<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a><span class="co">#&gt;                                                       Result Freq</span></span>
-<span id="cb13-9"><a href="#cb13-9" tabindex="-1"></a><span class="co">#&gt; 1                                        Error : condition 0    4</span></span>
-<span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a><span class="co">#&gt; 2                                        Error : condition 4    4</span></span>
-<span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a><span class="co">#&gt; 3 Error in dbl(p = p, u = u) : could not find function &quot;dbl&quot;   16</span></span></code></pre></div>
-<p>Looks like all configurations failed, because the worker nodes can’t
-find the variable <code>a</code>. Let’s export it to the worker nodes,
-and try again. This will also automatically clear the failed runs next
-time we run the simulation.</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">export_vars</span>(<span class="st">&quot;a&quot;</span>)</span>
-<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="co">#&gt; Deleting...</span></span>
-<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a><span class="co">#&gt; 24 failed runs deleted.</span></span>
-<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb14-8"><a href="#cb14-8" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb14-9"><a href="#cb14-9" tabindex="-1"></a><span class="co">#&gt; Starting 24 runs. (0 already done.)</span></span>
-<span id="cb14-10"><a href="#cb14-10" tabindex="-1"></a><span class="co">#&gt;                                                       Status Runs</span></span>
-<span id="cb14-11"><a href="#cb14-11" tabindex="-1"></a><span class="co">#&gt; 1                                        Error : condition 0    4</span></span>
-<span id="cb14-12"><a href="#cb14-12" tabindex="-1"></a><span class="co">#&gt; 2                                        Error : condition 4    4</span></span>
-<span id="cb14-13"><a href="#cb14-13" tabindex="-1"></a><span class="co">#&gt; 3 Error in dbl(p = p, u = u) : could not find function &quot;dbl&quot;   16</span></span></code></pre></div>
-<p>We have new errors. Most of the nodes complain that we haven’t loaded
-the <code>rlang</code> package. Let’s fix that:</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">setup</span>({<span class="fu">library</span>(rlang)})</span>
-<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a><span class="co">#&gt; Deleting...</span></span>
-<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a><span class="co">#&gt; 24 failed runs deleted.</span></span>
-<span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb15-9"><a href="#cb15-9" tabindex="-1"></a><span class="co">#&gt; Starting 24 runs. (0 already done.)</span></span>
-<span id="cb15-10"><a href="#cb15-10" tabindex="-1"></a><span class="co">#&gt;                Status Runs</span></span>
-<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a><span class="co">#&gt; 1 Error : condition 0    4</span></span>
-<span id="cb15-12"><a href="#cb15-12" tabindex="-1"></a><span class="co">#&gt; 2 Error : condition 4    4</span></span>
-<span id="cb15-13"><a href="#cb15-13" tabindex="-1"></a><span class="co">#&gt; 3                  OK   16</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">status</span>() <span class="co"># or summary(sim)</span></span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a><span class="co">#&gt; Finding running workers</span></span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a><span class="co">#&gt; Scanning individual runs</span></span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
+<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpGEUHQA/piecemeal_demo </span></span>
+<span id="cb17-7"><a href="#cb17-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb17-8"><a href="#cb17-8" tabindex="-1"></a><span class="co">#&gt;                Result Freq</span></span>
+<span id="cb17-9"><a href="#cb17-9" tabindex="-1"></a><span class="co">#&gt; 1                Done   16</span></span>
+<span id="cb17-10"><a href="#cb17-10" tabindex="-1"></a><span class="co">#&gt; 2 Error : condition 0    4</span></span>
+<span id="cb17-11"><a href="#cb17-11" tabindex="-1"></a><span class="co">#&gt; 3 Error : condition 4    4</span></span>
+<span id="cb17-12"><a href="#cb17-12" tabindex="-1"></a><span class="co">#&gt; Last successful completion: 2026-10-08 16:27:46 AEDT (0.03 secs ago) </span></span>
+<span id="cb17-13"><a href="#cb17-13" tabindex="-1"></a><span class="co">#&gt; Last consolidation: never </span></span>
+<span id="cb17-14"><a href="#cb17-14" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb17-15"><a href="#cb17-15" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation ETA calculation</span></span>
+<span id="cb17-16"><a href="#cb17-16" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpGEUHQA/piecemeal_demo </span></span>
+<span id="cb17-17"><a href="#cb17-17" tabindex="-1"></a><span class="co">#&gt; Based on 23 completions in 0.006 secs </span></span>
+<span id="cb17-18"><a href="#cb17-18" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb17-19"><a href="#cb17-19" tabindex="-1"></a><span class="co">#&gt; Time per completion: 3e-04 secs </span></span>
+<span id="cb17-20"><a href="#cb17-20" tabindex="-1"></a><span class="co">#&gt; Completion rate: 3563 per sec </span></span>
+<span id="cb17-21"><a href="#cb17-21" tabindex="-1"></a><span class="co">#&gt; Estimated time left: 0 secs </span></span>
+<span id="cb17-22"><a href="#cb17-22" tabindex="-1"></a><span class="co">#&gt; Estimated completion time: 2026-10-08 16:27:46 </span></span>
+<span id="cb17-23"><a href="#cb17-23" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb17-24"><a href="#cb17-24" tabindex="-1"></a><span class="co">#&gt; In progress (approximate): 0</span></span></code></pre></div>
 <p>Some runs have succeeded. Here’s what the individual run output files
 look like:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">list.files</span>(outdir, <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a><span class="co">#&gt;  [1] &quot;17/1/17c1942f162d67ae0ffcaf64a3e546ce.1.rds&quot;</span></span>
-<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a><span class="co">#&gt;  [2] &quot;17/2/17c1942f162d67ae0ffcaf64a3e546ce.2.rds&quot;</span></span>
-<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a><span class="co">#&gt;  [3] &quot;17/3/17c1942f162d67ae0ffcaf64a3e546ce.3.rds&quot;</span></span>
-<span id="cb16-5"><a href="#cb16-5" tabindex="-1"></a><span class="co">#&gt;  [4] &quot;59/1/59ea3aa86ca8ae93bfd788bf4f62ff81.1.rds&quot;</span></span>
-<span id="cb16-6"><a href="#cb16-6" tabindex="-1"></a><span class="co">#&gt;  [5] &quot;59/2/59ea3aa86ca8ae93bfd788bf4f62ff81.2.rds&quot;</span></span>
-<span id="cb16-7"><a href="#cb16-7" tabindex="-1"></a><span class="co">#&gt;  [6] &quot;59/3/59ea3aa86ca8ae93bfd788bf4f62ff81.3.rds&quot;</span></span>
-<span id="cb16-8"><a href="#cb16-8" tabindex="-1"></a><span class="co">#&gt;  [7] &quot;dc/1/dc4b1f170cacadc9085973210ed8a325.1.rds&quot;</span></span>
-<span id="cb16-9"><a href="#cb16-9" tabindex="-1"></a><span class="co">#&gt;  [8] &quot;dc/2/dc4b1f170cacadc9085973210ed8a325.2.rds&quot;</span></span>
-<span id="cb16-10"><a href="#cb16-10" tabindex="-1"></a><span class="co">#&gt;  [9] &quot;dc/3/dc4b1f170cacadc9085973210ed8a325.3.rds&quot;</span></span>
-<span id="cb16-11"><a href="#cb16-11" tabindex="-1"></a><span class="co">#&gt; [10] &quot;dd/1/dd8f6510b0c3a993e78f8a91974e61e1.1.rds&quot;</span></span>
-<span id="cb16-12"><a href="#cb16-12" tabindex="-1"></a><span class="co">#&gt; [11] &quot;dd/2/dd8f6510b0c3a993e78f8a91974e61e1.2.rds&quot;</span></span>
-<span id="cb16-13"><a href="#cb16-13" tabindex="-1"></a><span class="co">#&gt; [12] &quot;dd/3/dd8f6510b0c3a993e78f8a91974e61e1.3.rds&quot;</span></span>
-<span id="cb16-14"><a href="#cb16-14" tabindex="-1"></a><span class="co">#&gt; [13] &quot;df/1/df1f10261d22e3e86054c56547ce2237.1.rds&quot;</span></span>
-<span id="cb16-15"><a href="#cb16-15" tabindex="-1"></a><span class="co">#&gt; [14] &quot;df/2/df1f10261d22e3e86054c56547ce2237.2.rds&quot;</span></span>
-<span id="cb16-16"><a href="#cb16-16" tabindex="-1"></a><span class="co">#&gt; [15] &quot;df/3/df1f10261d22e3e86054c56547ce2237.3.rds&quot;</span></span>
-<span id="cb16-17"><a href="#cb16-17" tabindex="-1"></a><span class="co">#&gt; [16] &quot;e0/1/e002816a9d603419b28218e468036290.1.rds&quot;</span></span>
-<span id="cb16-18"><a href="#cb16-18" tabindex="-1"></a><span class="co">#&gt; [17] &quot;e0/2/e002816a9d603419b28218e468036290.2.rds&quot;</span></span>
-<span id="cb16-19"><a href="#cb16-19" tabindex="-1"></a><span class="co">#&gt; [18] &quot;e0/3/e002816a9d603419b28218e468036290.3.rds&quot;</span></span>
-<span id="cb16-20"><a href="#cb16-20" tabindex="-1"></a><span class="co">#&gt; [19] &quot;e4/1/e455750c5dedb37b34a136294d2554a8.1.rds&quot;</span></span>
-<span id="cb16-21"><a href="#cb16-21" tabindex="-1"></a><span class="co">#&gt; [20] &quot;e4/2/e455750c5dedb37b34a136294d2554a8.2.rds&quot;</span></span>
-<span id="cb16-22"><a href="#cb16-22" tabindex="-1"></a><span class="co">#&gt; [21] &quot;e4/3/e455750c5dedb37b34a136294d2554a8.3.rds&quot;</span></span>
-<span id="cb16-23"><a href="#cb16-23" tabindex="-1"></a><span class="co">#&gt; [22] &quot;e5/1/e53c8e71d6ccea99c1126598444cb15c.1.rds&quot;</span></span>
-<span id="cb16-24"><a href="#cb16-24" tabindex="-1"></a><span class="co">#&gt; [23] &quot;e5/2/e53c8e71d6ccea99c1126598444cb15c.2.rds&quot;</span></span>
-<span id="cb16-25"><a href="#cb16-25" tabindex="-1"></a><span class="co">#&gt; [24] &quot;e5/3/e53c8e71d6ccea99c1126598444cb15c.3.rds&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a><span class="fu">list.files</span>(outdir, <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a><span class="co">#&gt;  [1] &quot;1d/1/1d4603447b8408049a1013a0acfcdfaf.1.rds&quot;</span></span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a><span class="co">#&gt;  [2] &quot;1d/2/1d4603447b8408049a1013a0acfcdfaf.2.rds&quot;</span></span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a><span class="co">#&gt;  [3] &quot;1d/3/1d4603447b8408049a1013a0acfcdfaf.3.rds&quot;</span></span>
+<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a><span class="co">#&gt;  [4] &quot;21/1/214c32b04c7319f2a0a5e53ec022240e.1.rds&quot;</span></span>
+<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a><span class="co">#&gt;  [5] &quot;21/2/214c32b04c7319f2a0a5e53ec022240e.2.rds&quot;</span></span>
+<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a><span class="co">#&gt;  [6] &quot;21/3/214c32b04c7319f2a0a5e53ec022240e.3.rds&quot;</span></span>
+<span id="cb18-8"><a href="#cb18-8" tabindex="-1"></a><span class="co">#&gt;  [7] &quot;34/1/3416c4f9b19a5d4617d9e48c67b63f58.1.rds&quot;</span></span>
+<span id="cb18-9"><a href="#cb18-9" tabindex="-1"></a><span class="co">#&gt;  [8] &quot;34/2/3416c4f9b19a5d4617d9e48c67b63f58.2.rds&quot;</span></span>
+<span id="cb18-10"><a href="#cb18-10" tabindex="-1"></a><span class="co">#&gt;  [9] &quot;34/3/3416c4f9b19a5d4617d9e48c67b63f58.3.rds&quot;</span></span>
+<span id="cb18-11"><a href="#cb18-11" tabindex="-1"></a><span class="co">#&gt; [10] &quot;81/1/815a82aa86afb73a77ac055a7f7bed69.1.rds&quot;</span></span>
+<span id="cb18-12"><a href="#cb18-12" tabindex="-1"></a><span class="co">#&gt; [11] &quot;81/2/815a82aa86afb73a77ac055a7f7bed69.2.rds&quot;</span></span>
+<span id="cb18-13"><a href="#cb18-13" tabindex="-1"></a><span class="co">#&gt; [12] &quot;81/3/815a82aa86afb73a77ac055a7f7bed69.3.rds&quot;</span></span>
+<span id="cb18-14"><a href="#cb18-14" tabindex="-1"></a><span class="co">#&gt; [13] &quot;cc/1/ccca271c0f476c532ef2e95afca7af78.1.rds&quot;</span></span>
+<span id="cb18-15"><a href="#cb18-15" tabindex="-1"></a><span class="co">#&gt; [14] &quot;cc/2/ccca271c0f476c532ef2e95afca7af78.2.rds&quot;</span></span>
+<span id="cb18-16"><a href="#cb18-16" tabindex="-1"></a><span class="co">#&gt; [15] &quot;cc/3/ccca271c0f476c532ef2e95afca7af78.3.rds&quot;</span></span>
+<span id="cb18-17"><a href="#cb18-17" tabindex="-1"></a><span class="co">#&gt; [16] &quot;cd/1/cd548e90fc70067d87a8e7b66a920ba1.1.rds&quot;</span></span>
+<span id="cb18-18"><a href="#cb18-18" tabindex="-1"></a><span class="co">#&gt; [17] &quot;cd/2/cd548e90fc70067d87a8e7b66a920ba1.2.rds&quot;</span></span>
+<span id="cb18-19"><a href="#cb18-19" tabindex="-1"></a><span class="co">#&gt; [18] &quot;cd/3/cd548e90fc70067d87a8e7b66a920ba1.3.rds&quot;</span></span>
+<span id="cb18-20"><a href="#cb18-20" tabindex="-1"></a><span class="co">#&gt; [19] &quot;d5/1/d5b52728060d2c841d2a84fb1e9aaada.1.rds&quot;</span></span>
+<span id="cb18-21"><a href="#cb18-21" tabindex="-1"></a><span class="co">#&gt; [20] &quot;d5/2/d5b52728060d2c841d2a84fb1e9aaada.2.rds&quot;</span></span>
+<span id="cb18-22"><a href="#cb18-22" tabindex="-1"></a><span class="co">#&gt; [21] &quot;d5/3/d5b52728060d2c841d2a84fb1e9aaada.3.rds&quot;</span></span>
+<span id="cb18-23"><a href="#cb18-23" tabindex="-1"></a><span class="co">#&gt; [22] &quot;fc/1/fc8e1832ac3ef120e1eb3126cae3bdb8.1.rds&quot;</span></span>
+<span id="cb18-24"><a href="#cb18-24" tabindex="-1"></a><span class="co">#&gt; [23] &quot;fc/2/fc8e1832ac3ef120e1eb3126cae3bdb8.2.rds&quot;</span></span>
+<span id="cb18-25"><a href="#cb18-25" tabindex="-1"></a><span class="co">#&gt; [24] &quot;fc/3/fc8e1832ac3ef120e1eb3126cae3bdb8.3.rds&quot;</span></span>
+<span id="cb18-26"><a href="#cb18-26" tabindex="-1"></a><span class="co">#&gt; [25] &quot;last_OK&quot;</span></span></code></pre></div>
 <p>Notice that they are split up into subdirectories. This improves
 performance on some file systems. It can be controlled by the
 <code>$options(split=)</code> setting.</p>
-<p>If we run again, completed runs will be skipped:</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a><span class="co">#&gt; Starting 0 runs. (24 already done.)</span></span>
-<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a><span class="co">#&gt;    Status Runs</span></span>
-<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a><span class="co">#&gt; 1 SKIPPED   24</span></span></code></pre></div>
+<p>If we run again, completed runs (both successful and erred) will be
+skipped:</p>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a><span class="co">#&gt; ℹ Starting 0 runs (24 already done).</span></span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a><span class="co">#&gt; Run summary:</span></span>
+<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a><span class="co">#&gt;   SKIPPED: 24</span></span></code></pre></div>
 <p>At any time, we can obtain the data frame of successful runs. If your
 configuration or output data structure is more complex, you may need to
 use custom functions for <code>$result_df()</code> or use
 <code>$result_list()</code> instead.</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
-<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a><span class="co">#&gt; 8/24 runs had returned an error.</span></span>
-<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
-<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a><span class="co">#&gt; 1  1  1  1 0.2655087     1</span></span>
-<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a><span class="co">#&gt; 2  1  1  1 0.1848823     2</span></span>
-<span id="cb18-8"><a href="#cb18-8" tabindex="-1"></a><span class="co">#&gt; 3  1  1  1 0.1680415     3</span></span>
-<span id="cb18-9"><a href="#cb18-9" tabindex="-1"></a><span class="co">#&gt; 4  2  1  2 0.1848823     2</span></span>
-<span id="cb18-10"><a href="#cb18-10" tabindex="-1"></a><span class="co">#&gt; 5  1 27 27 0.2655087     1</span></span>
-<span id="cb18-11"><a href="#cb18-11" tabindex="-1"></a><span class="co">#&gt; 6  1 27 27 0.1848823     2</span></span>
-<span id="cb18-12"><a href="#cb18-12" tabindex="-1"></a><span class="co">#&gt; 7  1 27 27 0.1680415     3</span></span>
-<span id="cb18-13"><a href="#cb18-13" tabindex="-1"></a><span class="co">#&gt; 8  2 27 54 0.1848823     2</span></span>
-<span id="cb18-14"><a href="#cb18-14" tabindex="-1"></a><span class="co">#&gt; 9  1  3  3 0.2655087     1</span></span>
-<span id="cb18-15"><a href="#cb18-15" tabindex="-1"></a><span class="co">#&gt; 10 1  3  3 0.1848823     2</span></span>
-<span id="cb18-16"><a href="#cb18-16" tabindex="-1"></a><span class="co">#&gt; 11 1  3  3 0.1680415     3</span></span>
-<span id="cb18-17"><a href="#cb18-17" tabindex="-1"></a><span class="co">#&gt; 12 2  9 18 0.1848823     2</span></span>
-<span id="cb18-18"><a href="#cb18-18" tabindex="-1"></a><span class="co">#&gt; 13 2  3  6 0.1848823     2</span></span>
-<span id="cb18-19"><a href="#cb18-19" tabindex="-1"></a><span class="co">#&gt; 14 1  9  9 0.2655087     1</span></span>
-<span id="cb18-20"><a href="#cb18-20" tabindex="-1"></a><span class="co">#&gt; 15 1  9  9 0.1848823     2</span></span>
-<span id="cb18-21"><a href="#cb18-21" tabindex="-1"></a><span class="co">#&gt; 16 1  9  9 0.1680415     3</span></span></code></pre></div>
-<p>The remaining errors are more subtle. We can see which treatments and
-seeds led to unsuccessful runs:</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a><span class="fu">head</span>(sim<span class="sc">$</span><span class="fu">erred</span>(), <span class="dv">2</span>)</span>
-<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
-<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a><span class="co">#&gt; [[1]]$seed</span></span>
-<span id="cb19-6"><a href="#cb19-6" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb19-7"><a href="#cb19-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-8"><a href="#cb19-8" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment</span></span>
-<span id="cb19-9"><a href="#cb19-9" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$x</span></span>
-<span id="cb19-10"><a href="#cb19-10" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
-<span id="cb19-11"><a href="#cb19-11" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-12"><a href="#cb19-12" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$y</span></span>
-<span id="cb19-13"><a href="#cb19-13" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb19-14"><a href="#cb19-14" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-15"><a href="#cb19-15" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
-<span id="cb19-16"><a href="#cb19-16" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59ea3aa86ca8ae93bfd788bf4f62ff81&quot;</span></span>
-<span id="cb19-17"><a href="#cb19-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-18"><a href="#cb19-18" tabindex="-1"></a><span class="co">#&gt; [[1]]$output</span></span>
-<span id="cb19-19"><a href="#cb19-19" tabindex="-1"></a><span class="co">#&gt; [1] &quot;Error : condition 0\n&quot;</span></span>
-<span id="cb19-20"><a href="#cb19-20" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;class&quot;)</span></span>
-<span id="cb19-21"><a href="#cb19-21" tabindex="-1"></a><span class="co">#&gt; [1] &quot;try-error&quot;</span></span>
-<span id="cb19-22"><a href="#cb19-22" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;condition&quot;)</span></span>
-<span id="cb19-23"><a href="#cb19-23" tabindex="-1"></a><span class="co">#&gt; &lt;simpleError: condition 0&gt;</span></span>
-<span id="cb19-24"><a href="#cb19-24" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-25"><a href="#cb19-25" tabindex="-1"></a><span class="co">#&gt; [[1]]$config</span></span>
-<span id="cb19-26"><a href="#cb19-26" tabindex="-1"></a><span class="co">#&gt; [[1]]$config$fn</span></span>
-<span id="cb19-27"><a href="#cb19-27" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59ea3aa86ca8ae93bfd788bf4f62ff81.1.rds&quot;</span></span>
-<span id="cb19-28"><a href="#cb19-28" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-29"><a href="#cb19-29" tabindex="-1"></a><span class="co">#&gt; [[1]]$config$subdirs</span></span>
-<span id="cb19-30"><a href="#cb19-30" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59&quot; &quot;1&quot; </span></span>
-<span id="cb19-31"><a href="#cb19-31" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-32"><a href="#cb19-32" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-33"><a href="#cb19-33" tabindex="-1"></a><span class="co">#&gt; [[1]]$OK</span></span>
-<span id="cb19-34"><a href="#cb19-34" tabindex="-1"></a><span class="co">#&gt; [1] FALSE</span></span>
-<span id="cb19-35"><a href="#cb19-35" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-36"><a href="#cb19-36" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-37"><a href="#cb19-37" tabindex="-1"></a><span class="co">#&gt; [[2]]</span></span>
-<span id="cb19-38"><a href="#cb19-38" tabindex="-1"></a><span class="co">#&gt; [[2]]$seed</span></span>
-<span id="cb19-39"><a href="#cb19-39" tabindex="-1"></a><span class="co">#&gt; [1] 3</span></span>
-<span id="cb19-40"><a href="#cb19-40" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-41"><a href="#cb19-41" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment</span></span>
-<span id="cb19-42"><a href="#cb19-42" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$x</span></span>
-<span id="cb19-43"><a href="#cb19-43" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
-<span id="cb19-44"><a href="#cb19-44" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-45"><a href="#cb19-45" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$y</span></span>
-<span id="cb19-46"><a href="#cb19-46" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
-<span id="cb19-47"><a href="#cb19-47" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-48"><a href="#cb19-48" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
-<span id="cb19-49"><a href="#cb19-49" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59ea3aa86ca8ae93bfd788bf4f62ff81&quot;</span></span>
-<span id="cb19-50"><a href="#cb19-50" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-51"><a href="#cb19-51" tabindex="-1"></a><span class="co">#&gt; [[2]]$output</span></span>
-<span id="cb19-52"><a href="#cb19-52" tabindex="-1"></a><span class="co">#&gt; [1] &quot;Error : condition 0\n&quot;</span></span>
-<span id="cb19-53"><a href="#cb19-53" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;class&quot;)</span></span>
-<span id="cb19-54"><a href="#cb19-54" tabindex="-1"></a><span class="co">#&gt; [1] &quot;try-error&quot;</span></span>
-<span id="cb19-55"><a href="#cb19-55" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;condition&quot;)</span></span>
-<span id="cb19-56"><a href="#cb19-56" tabindex="-1"></a><span class="co">#&gt; &lt;simpleError: condition 0&gt;</span></span>
-<span id="cb19-57"><a href="#cb19-57" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-58"><a href="#cb19-58" tabindex="-1"></a><span class="co">#&gt; [[2]]$config</span></span>
-<span id="cb19-59"><a href="#cb19-59" tabindex="-1"></a><span class="co">#&gt; [[2]]$config$fn</span></span>
-<span id="cb19-60"><a href="#cb19-60" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59ea3aa86ca8ae93bfd788bf4f62ff81.3.rds&quot;</span></span>
-<span id="cb19-61"><a href="#cb19-61" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-62"><a href="#cb19-62" tabindex="-1"></a><span class="co">#&gt; [[2]]$config$subdirs</span></span>
-<span id="cb19-63"><a href="#cb19-63" tabindex="-1"></a><span class="co">#&gt; [1] &quot;59&quot; &quot;3&quot; </span></span>
-<span id="cb19-64"><a href="#cb19-64" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-65"><a href="#cb19-65" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb19-66"><a href="#cb19-66" tabindex="-1"></a><span class="co">#&gt; [[2]]$OK</span></span>
-<span id="cb19-67"><a href="#cb19-67" tabindex="-1"></a><span class="co">#&gt; [1] FALSE</span></span></code></pre></div>
-<p>In fact, we can easily test-run the function to reproduce the
-error:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>errcfg <span class="ot">&lt;-</span> sim<span class="sc">$</span><span class="fu">erred</span>()[[<span class="dv">1</span>]]</span>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
 <span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a><span class="co"># debugonce(f) # to step through it</span></span>
-<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a><span class="fu">set.seed</span>(errcfg<span class="sc">$</span>seed)</span>
-<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a><span class="fu">do.call</span>(f, errcfg<span class="sc">$</span>treatment)</span>
-<span id="cb20-7"><a href="#cb20-7" tabindex="-1"></a><span class="co">#&gt; Error:</span></span>
-<span id="cb20-8"><a href="#cb20-8" tabindex="-1"></a><span class="co">#&gt; ! condition 0</span></span></code></pre></div>
+<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a><span class="co">#&gt; ! 8/24 runs returned an error.</span></span>
+<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
+<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a><span class="co">#&gt; 1  1  9  9 0.2655087     1</span></span>
+<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a><span class="co">#&gt; 2  1  9  9 0.1848823     2</span></span>
+<span id="cb20-7"><a href="#cb20-7" tabindex="-1"></a><span class="co">#&gt; 3  1  9  9 0.1680415     3</span></span>
+<span id="cb20-8"><a href="#cb20-8" tabindex="-1"></a><span class="co">#&gt; 4  1  3  3 0.2655087     1</span></span>
+<span id="cb20-9"><a href="#cb20-9" tabindex="-1"></a><span class="co">#&gt; 5  1  3  3 0.1848823     2</span></span>
+<span id="cb20-10"><a href="#cb20-10" tabindex="-1"></a><span class="co">#&gt; 6  1  3  3 0.1680415     3</span></span>
+<span id="cb20-11"><a href="#cb20-11" tabindex="-1"></a><span class="co">#&gt; 7  2 27 54 0.1848823     2</span></span>
+<span id="cb20-12"><a href="#cb20-12" tabindex="-1"></a><span class="co">#&gt; 8  2  9 18 0.1848823     2</span></span>
+<span id="cb20-13"><a href="#cb20-13" tabindex="-1"></a><span class="co">#&gt; 9  2  3  6 0.1848823     2</span></span>
+<span id="cb20-14"><a href="#cb20-14" tabindex="-1"></a><span class="co">#&gt; 10 2  1  2 0.1848823     2</span></span>
+<span id="cb20-15"><a href="#cb20-15" tabindex="-1"></a><span class="co">#&gt; 11 1  1  1 0.2655087     1</span></span>
+<span id="cb20-16"><a href="#cb20-16" tabindex="-1"></a><span class="co">#&gt; 12 1  1  1 0.1848823     2</span></span>
+<span id="cb20-17"><a href="#cb20-17" tabindex="-1"></a><span class="co">#&gt; 13 1  1  1 0.1680415     3</span></span>
+<span id="cb20-18"><a href="#cb20-18" tabindex="-1"></a><span class="co">#&gt; 14 1 27 27 0.2655087     1</span></span>
+<span id="cb20-19"><a href="#cb20-19" tabindex="-1"></a><span class="co">#&gt; 15 1 27 27 0.1848823     2</span></span>
+<span id="cb20-20"><a href="#cb20-20" tabindex="-1"></a><span class="co">#&gt; 16 1 27 27 0.1680415     3</span></span></code></pre></div>
+<p>The remaining errors are stochastic. We can see which treatments and
+seeds led to unsuccessful runs:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a><span class="fu">head</span>(sim<span class="sc">$</span><span class="fu">erred</span>(), <span class="dv">2</span>)</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a><span class="co">#&gt; [[1]]$seed</span></span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a><span class="co">#&gt; [1] 1</span></span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment</span></span>
+<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$x</span></span>
+<span id="cb21-9"><a href="#cb21-9" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
+<span id="cb21-10"><a href="#cb21-10" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-11"><a href="#cb21-11" tabindex="-1"></a><span class="co">#&gt; [[1]]$treatment$y</span></span>
+<span id="cb21-12"><a href="#cb21-12" tabindex="-1"></a><span class="co">#&gt; [1] 27</span></span>
+<span id="cb21-13"><a href="#cb21-13" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-14"><a href="#cb21-14" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
+<span id="cb21-15"><a href="#cb21-15" tabindex="-1"></a><span class="co">#&gt; [1] &quot;3416c4f9b19a5d4617d9e48c67b63f58&quot;</span></span>
+<span id="cb21-16"><a href="#cb21-16" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-17"><a href="#cb21-17" tabindex="-1"></a><span class="co">#&gt; [[1]]$fn</span></span>
+<span id="cb21-18"><a href="#cb21-18" tabindex="-1"></a><span class="co">#&gt; [1] &quot;3416c4f9b19a5d4617d9e48c67b63f58.1.rds&quot;</span></span>
+<span id="cb21-19"><a href="#cb21-19" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-20"><a href="#cb21-20" tabindex="-1"></a><span class="co">#&gt; [[1]]$subdirs</span></span>
+<span id="cb21-21"><a href="#cb21-21" tabindex="-1"></a><span class="co">#&gt; [1] &quot;34&quot; &quot;1&quot; </span></span>
+<span id="cb21-22"><a href="#cb21-22" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-23"><a href="#cb21-23" tabindex="-1"></a><span class="co">#&gt; [[1]]$output</span></span>
+<span id="cb21-24"><a href="#cb21-24" tabindex="-1"></a><span class="co">#&gt; [1] &quot;Error : condition 4\n&quot;</span></span>
+<span id="cb21-25"><a href="#cb21-25" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;class&quot;)</span></span>
+<span id="cb21-26"><a href="#cb21-26" tabindex="-1"></a><span class="co">#&gt; [1] &quot;try-error&quot;</span></span>
+<span id="cb21-27"><a href="#cb21-27" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;condition&quot;)</span></span>
+<span id="cb21-28"><a href="#cb21-28" tabindex="-1"></a><span class="co">#&gt; &lt;simpleError: condition 4&gt;</span></span>
+<span id="cb21-29"><a href="#cb21-29" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-30"><a href="#cb21-30" tabindex="-1"></a><span class="co">#&gt; [[1]]$OK</span></span>
+<span id="cb21-31"><a href="#cb21-31" tabindex="-1"></a><span class="co">#&gt; [1] FALSE</span></span>
+<span id="cb21-32"><a href="#cb21-32" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-33"><a href="#cb21-33" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-34"><a href="#cb21-34" tabindex="-1"></a><span class="co">#&gt; [[2]]</span></span>
+<span id="cb21-35"><a href="#cb21-35" tabindex="-1"></a><span class="co">#&gt; [[2]]$seed</span></span>
+<span id="cb21-36"><a href="#cb21-36" tabindex="-1"></a><span class="co">#&gt; [1] 3</span></span>
+<span id="cb21-37"><a href="#cb21-37" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-38"><a href="#cb21-38" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment</span></span>
+<span id="cb21-39"><a href="#cb21-39" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$x</span></span>
+<span id="cb21-40"><a href="#cb21-40" tabindex="-1"></a><span class="co">#&gt; [1] 2</span></span>
+<span id="cb21-41"><a href="#cb21-41" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-42"><a href="#cb21-42" tabindex="-1"></a><span class="co">#&gt; [[2]]$treatment$y</span></span>
+<span id="cb21-43"><a href="#cb21-43" tabindex="-1"></a><span class="co">#&gt; [1] 27</span></span>
+<span id="cb21-44"><a href="#cb21-44" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-45"><a href="#cb21-45" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;hash&quot;)</span></span>
+<span id="cb21-46"><a href="#cb21-46" tabindex="-1"></a><span class="co">#&gt; [1] &quot;3416c4f9b19a5d4617d9e48c67b63f58&quot;</span></span>
+<span id="cb21-47"><a href="#cb21-47" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-48"><a href="#cb21-48" tabindex="-1"></a><span class="co">#&gt; [[2]]$fn</span></span>
+<span id="cb21-49"><a href="#cb21-49" tabindex="-1"></a><span class="co">#&gt; [1] &quot;3416c4f9b19a5d4617d9e48c67b63f58.3.rds&quot;</span></span>
+<span id="cb21-50"><a href="#cb21-50" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-51"><a href="#cb21-51" tabindex="-1"></a><span class="co">#&gt; [[2]]$subdirs</span></span>
+<span id="cb21-52"><a href="#cb21-52" tabindex="-1"></a><span class="co">#&gt; [1] &quot;34&quot; &quot;3&quot; </span></span>
+<span id="cb21-53"><a href="#cb21-53" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-54"><a href="#cb21-54" tabindex="-1"></a><span class="co">#&gt; [[2]]$output</span></span>
+<span id="cb21-55"><a href="#cb21-55" tabindex="-1"></a><span class="co">#&gt; [1] &quot;Error : condition 4\n&quot;</span></span>
+<span id="cb21-56"><a href="#cb21-56" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;class&quot;)</span></span>
+<span id="cb21-57"><a href="#cb21-57" tabindex="-1"></a><span class="co">#&gt; [1] &quot;try-error&quot;</span></span>
+<span id="cb21-58"><a href="#cb21-58" tabindex="-1"></a><span class="co">#&gt; attr(,&quot;condition&quot;)</span></span>
+<span id="cb21-59"><a href="#cb21-59" tabindex="-1"></a><span class="co">#&gt; &lt;simpleError: condition 4&gt;</span></span>
+<span id="cb21-60"><a href="#cb21-60" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb21-61"><a href="#cb21-61" tabindex="-1"></a><span class="co">#&gt; [[2]]$OK</span></span>
+<span id="cb21-62"><a href="#cb21-62" tabindex="-1"></a><span class="co">#&gt; [1] FALSE</span></span></code></pre></div>
+<p>We can run an erred configuration (by default the first one) on the
+local system (ignoring the cluster settings) with
+<code>options(error = recover)</code> set. Alternatively, we can debug
+it from the beginning with a special argument value:</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">debug</span>()</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">debug</span>(<span class="at">error =</span> <span class="st">&quot;debug&quot;</span>)</span></code></pre></div>
 <p>Let’s say that based on the above, we were able to fix the bug. Our
 new functions is as follows:</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="cf">function</span>(x, y) {</span>
-<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  p <span class="ot">&lt;-</span> x<span class="sc">*</span>y</span>
-<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>  u <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">1</span>)</span>
-<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>  <span class="fu">dbl</span>(<span class="at">p =</span> p, <span class="at">u =</span> u)</span>
-<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>}</span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="cf">function</span>(x, y) {</span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a>  p <span class="ot">&lt;-</span> x<span class="sc">*</span>y</span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>  u <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">1</span>)</span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a>  <span class="fu">dbl</span>(<span class="at">p =</span> p, <span class="at">u =</span> u)</span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a>}</span></code></pre></div>
 <p>Replace the worker function. What does our simulation look like
 now?</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">worker</span>(f)</span>
-<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>sim</span>
-<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
-<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpeqR4vl/piecemeal_demo </span></span>
-<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a><span class="co">#&gt; Design: 8 treatment configurations by 3 seeds = 24 runs</span></span>
-<span id="cb22-7"><a href="#cb22-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-8"><a href="#cb22-8" tabindex="-1"></a><span class="co">#&gt; No cluster set up.</span></span>
-<span id="cb22-9"><a href="#cb22-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-10"><a href="#cb22-10" tabindex="-1"></a><span class="co">#&gt; Setup:</span></span>
-<span id="cb22-11"><a href="#cb22-11" tabindex="-1"></a><span class="co">#&gt;   initialise each node with:</span></span>
-<span id="cb22-12"><a href="#cb22-12" tabindex="-1"></a><span class="co">#&gt;     {</span></span>
-<span id="cb22-13"><a href="#cb22-13" tabindex="-1"></a><span class="co">#&gt;         library(rlang)</span></span>
-<span id="cb22-14"><a href="#cb22-14" tabindex="-1"></a><span class="co">#&gt;     } </span></span>
-<span id="cb22-15"><a href="#cb22-15" tabindex="-1"></a><span class="co">#&gt;   variables to copy from each environment:</span></span>
-<span id="cb22-16"><a href="#cb22-16" tabindex="-1"></a><span class="co">#&gt;     R_GlobalEnv: &#39;a&#39;</span></span>
-<span id="cb22-17"><a href="#cb22-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-18"><a href="#cb22-18" tabindex="-1"></a><span class="co">#&gt; Call for each configuration and seed:</span></span>
-<span id="cb22-19"><a href="#cb22-19" tabindex="-1"></a><span class="co">#&gt;   function (x, y) </span></span>
-<span id="cb22-20"><a href="#cb22-20" tabindex="-1"></a><span class="co">#&gt;   {</span></span>
-<span id="cb22-21"><a href="#cb22-21" tabindex="-1"></a><span class="co">#&gt;       p &lt;- x * y</span></span>
-<span id="cb22-22"><a href="#cb22-22" tabindex="-1"></a><span class="co">#&gt;       u &lt;- runif(1)</span></span>
-<span id="cb22-23"><a href="#cb22-23" tabindex="-1"></a><span class="co">#&gt;       dbl(p = p, u = u)</span></span>
-<span id="cb22-24"><a href="#cb22-24" tabindex="-1"></a><span class="co">#&gt;   } </span></span>
-<span id="cb22-25"><a href="#cb22-25" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-26"><a href="#cb22-26" tabindex="-1"></a><span class="co">#&gt; Options:</span></span>
-<span id="cb22-27"><a href="#cb22-27" tabindex="-1"></a><span class="co">#&gt;   directory split: 1 level(s) by treatment and 1 level(s) by seed</span></span>
-<span id="cb22-28"><a href="#cb22-28" tabindex="-1"></a><span class="co">#&gt;   errored runs: auto </span></span>
-<span id="cb22-29"><a href="#cb22-29" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb22-30"><a href="#cb22-30" tabindex="-1"></a><span class="co">#&gt; Ready to execute? Yes.</span></span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">worker</span>(f)</span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a>sim</span>
+<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation</span></span>
+<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpGEUHQA/piecemeal_demo </span></span>
+<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a><span class="co">#&gt; Design: 8 treatment configurations by 3 seeds = 24 runs</span></span>
+<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="co">#&gt; No cluster set up.</span></span>
+<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a><span class="co">#&gt; Setup:</span></span>
+<span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a><span class="co">#&gt;   initialise each node with:</span></span>
+<span id="cb24-12"><a href="#cb24-12" tabindex="-1"></a><span class="co">#&gt;     {</span></span>
+<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a><span class="co">#&gt;         library(rlang)</span></span>
+<span id="cb24-14"><a href="#cb24-14" tabindex="-1"></a><span class="co">#&gt;     } </span></span>
+<span id="cb24-15"><a href="#cb24-15" tabindex="-1"></a><span class="co">#&gt;   variables to copy from each environment:</span></span>
+<span id="cb24-16"><a href="#cb24-16" tabindex="-1"></a><span class="co">#&gt;     R_GlobalEnv: &#39;a&#39;</span></span>
+<span id="cb24-17"><a href="#cb24-17" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-18"><a href="#cb24-18" tabindex="-1"></a><span class="co">#&gt; Call for each configuration and seed:</span></span>
+<span id="cb24-19"><a href="#cb24-19" tabindex="-1"></a><span class="co">#&gt;   function (x, y) </span></span>
+<span id="cb24-20"><a href="#cb24-20" tabindex="-1"></a><span class="co">#&gt;   {</span></span>
+<span id="cb24-21"><a href="#cb24-21" tabindex="-1"></a><span class="co">#&gt;       p &lt;- x * y</span></span>
+<span id="cb24-22"><a href="#cb24-22" tabindex="-1"></a><span class="co">#&gt;       u &lt;- runif(1)</span></span>
+<span id="cb24-23"><a href="#cb24-23" tabindex="-1"></a><span class="co">#&gt;       dbl(p = p, u = u)</span></span>
+<span id="cb24-24"><a href="#cb24-24" tabindex="-1"></a><span class="co">#&gt;   } </span></span>
+<span id="cb24-25"><a href="#cb24-25" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-26"><a href="#cb24-26" tabindex="-1"></a><span class="co">#&gt; Options:</span></span>
+<span id="cb24-27"><a href="#cb24-27" tabindex="-1"></a><span class="co">#&gt;   directory split: 1 level(s) by treatment and 1 level(s) by seed</span></span>
+<span id="cb24-28"><a href="#cb24-28" tabindex="-1"></a><span class="co">#&gt;   errored runs: auto </span></span>
+<span id="cb24-29"><a href="#cb24-29" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb24-30"><a href="#cb24-30" tabindex="-1"></a><span class="co">#&gt; Ready to execute? Yes.</span></span></code></pre></div>
 <p>Run again:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a><span class="co">#&gt; Deleting...</span></span>
-<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a><span class="co">#&gt; 8 failed runs deleted.</span></span>
-<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb23-8"><a href="#cb23-8" tabindex="-1"></a><span class="co">#&gt; Starting 8 runs. (16 already done.)</span></span>
-<span id="cb23-9"><a href="#cb23-9" tabindex="-1"></a><span class="co">#&gt;    Status Runs</span></span>
-<span id="cb23-10"><a href="#cb23-10" tabindex="-1"></a><span class="co">#&gt; 1      OK    8</span></span>
-<span id="cb23-11"><a href="#cb23-11" tabindex="-1"></a><span class="co">#&gt; 2 SKIPPED   16</span></span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a><span class="co">#&gt; ℹ Deleting...</span></span>
+<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a><span class="co">#&gt; ✔ 8 failed runs deleted.</span></span>
+<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a><span class="co">#&gt; ℹ Starting 8 runs (16 already done).</span></span>
+<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a><span class="co">#&gt; Run summary:</span></span>
+<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a><span class="co">#&gt;   OK: 8</span></span>
+<span id="cb25-9"><a href="#cb25-9" tabindex="-1"></a><span class="co">#&gt;   SKIPPED: 16</span></span></code></pre></div>
 <p>Success!</p>
 <p>We have all 24 combinations!</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
-<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
-<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a><span class="co">#&gt; 1  1  1  1 0.2655087     1</span></span>
-<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a><span class="co">#&gt; 2  1  1  1 0.1848823     2</span></span>
-<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a><span class="co">#&gt; 3  1  1  1 0.1680415     3</span></span>
-<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a><span class="co">#&gt; 4  2  1  2 0.2655087     1</span></span>
-<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a><span class="co">#&gt; 5  2  1  2 0.1848823     2</span></span>
-<span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a><span class="co">#&gt; 6  2  1  2 0.1680415     3</span></span>
-<span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a><span class="co">#&gt; 7  1 27 27 0.2655087     1</span></span>
-<span id="cb24-12"><a href="#cb24-12" tabindex="-1"></a><span class="co">#&gt; 8  1 27 27 0.1848823     2</span></span>
-<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a><span class="co">#&gt; 9  1 27 27 0.1680415     3</span></span>
-<span id="cb24-14"><a href="#cb24-14" tabindex="-1"></a><span class="co">#&gt; 10 2 27 54 0.2655087     1</span></span>
-<span id="cb24-15"><a href="#cb24-15" tabindex="-1"></a><span class="co">#&gt; 11 2 27 54 0.1848823     2</span></span>
-<span id="cb24-16"><a href="#cb24-16" tabindex="-1"></a><span class="co">#&gt; 12 2 27 54 0.1680415     3</span></span>
-<span id="cb24-17"><a href="#cb24-17" tabindex="-1"></a><span class="co">#&gt; 13 1  3  3 0.2655087     1</span></span>
-<span id="cb24-18"><a href="#cb24-18" tabindex="-1"></a><span class="co">#&gt; 14 1  3  3 0.1848823     2</span></span>
-<span id="cb24-19"><a href="#cb24-19" tabindex="-1"></a><span class="co">#&gt; 15 1  3  3 0.1680415     3</span></span>
-<span id="cb24-20"><a href="#cb24-20" tabindex="-1"></a><span class="co">#&gt; 16 2  9 18 0.2655087     1</span></span>
-<span id="cb24-21"><a href="#cb24-21" tabindex="-1"></a><span class="co">#&gt; 17 2  9 18 0.1848823     2</span></span>
-<span id="cb24-22"><a href="#cb24-22" tabindex="-1"></a><span class="co">#&gt; 18 2  9 18 0.1680415     3</span></span>
-<span id="cb24-23"><a href="#cb24-23" tabindex="-1"></a><span class="co">#&gt; 19 2  3  6 0.2655087     1</span></span>
-<span id="cb24-24"><a href="#cb24-24" tabindex="-1"></a><span class="co">#&gt; 20 2  3  6 0.1848823     2</span></span>
-<span id="cb24-25"><a href="#cb24-25" tabindex="-1"></a><span class="co">#&gt; 21 2  3  6 0.1680415     3</span></span>
-<span id="cb24-26"><a href="#cb24-26" tabindex="-1"></a><span class="co">#&gt; 22 1  9  9 0.2655087     1</span></span>
-<span id="cb24-27"><a href="#cb24-27" tabindex="-1"></a><span class="co">#&gt; 23 1  9  9 0.1848823     2</span></span>
-<span id="cb24-28"><a href="#cb24-28" tabindex="-1"></a><span class="co">#&gt; 24 1  9  9 0.1680415     3</span></span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
+<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a><span class="co">#&gt; 1  1  9  9 0.2655087     1</span></span>
+<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a><span class="co">#&gt; 2  1  9  9 0.1848823     2</span></span>
+<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a><span class="co">#&gt; 3  1  9  9 0.1680415     3</span></span>
+<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a><span class="co">#&gt; 4  1  3  3 0.2655087     1</span></span>
+<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a><span class="co">#&gt; 5  1  3  3 0.1848823     2</span></span>
+<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a><span class="co">#&gt; 6  1  3  3 0.1680415     3</span></span>
+<span id="cb26-10"><a href="#cb26-10" tabindex="-1"></a><span class="co">#&gt; 7  2 27 54 0.2655087     1</span></span>
+<span id="cb26-11"><a href="#cb26-11" tabindex="-1"></a><span class="co">#&gt; 8  2 27 54 0.1848823     2</span></span>
+<span id="cb26-12"><a href="#cb26-12" tabindex="-1"></a><span class="co">#&gt; 9  2 27 54 0.1680415     3</span></span>
+<span id="cb26-13"><a href="#cb26-13" tabindex="-1"></a><span class="co">#&gt; 10 2  9 18 0.2655087     1</span></span>
+<span id="cb26-14"><a href="#cb26-14" tabindex="-1"></a><span class="co">#&gt; 11 2  9 18 0.1848823     2</span></span>
+<span id="cb26-15"><a href="#cb26-15" tabindex="-1"></a><span class="co">#&gt; 12 2  9 18 0.1680415     3</span></span>
+<span id="cb26-16"><a href="#cb26-16" tabindex="-1"></a><span class="co">#&gt; 13 2  3  6 0.2655087     1</span></span>
+<span id="cb26-17"><a href="#cb26-17" tabindex="-1"></a><span class="co">#&gt; 14 2  3  6 0.1848823     2</span></span>
+<span id="cb26-18"><a href="#cb26-18" tabindex="-1"></a><span class="co">#&gt; 15 2  3  6 0.1680415     3</span></span>
+<span id="cb26-19"><a href="#cb26-19" tabindex="-1"></a><span class="co">#&gt; 16 2  1  2 0.2655087     1</span></span>
+<span id="cb26-20"><a href="#cb26-20" tabindex="-1"></a><span class="co">#&gt; 17 2  1  2 0.1848823     2</span></span>
+<span id="cb26-21"><a href="#cb26-21" tabindex="-1"></a><span class="co">#&gt; 18 2  1  2 0.1680415     3</span></span>
+<span id="cb26-22"><a href="#cb26-22" tabindex="-1"></a><span class="co">#&gt; 19 1  1  1 0.2655087     1</span></span>
+<span id="cb26-23"><a href="#cb26-23" tabindex="-1"></a><span class="co">#&gt; 20 1  1  1 0.1848823     2</span></span>
+<span id="cb26-24"><a href="#cb26-24" tabindex="-1"></a><span class="co">#&gt; 21 1  1  1 0.1680415     3</span></span>
+<span id="cb26-25"><a href="#cb26-25" tabindex="-1"></a><span class="co">#&gt; 22 1 27 27 0.2655087     1</span></span>
+<span id="cb26-26"><a href="#cb26-26" tabindex="-1"></a><span class="co">#&gt; 23 1 27 27 0.1848823     2</span></span>
+<span id="cb26-27"><a href="#cb26-27" tabindex="-1"></a><span class="co">#&gt; 24 1 27 27 0.1680415     3</span></span></code></pre></div>
+<p>In a large simulation, we could end up with tens of thousands of
+small files, which can be slow and inefficient on some file systems and
+cause <a href="https://en.wikipedia.org/wiki/Inode#Potential_for_inode_exhaustion_and_solutions">inode
+exhaustion</a>, particularly on a shared system where inode counts might
+be limited by a quota. To avoid this, a transparent mechanism is
+provided for consolidating the result files into an SQLite database.
+Simply run:</p>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">consolidate</span>()</span>
+<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a><span class="co">#&gt; Finding unconsolidated runs</span></span>
+<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a><span class="co">#&gt; ✔ 24 files consolidated.</span></span>
+<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a><span class="fu">list.files</span>(outdir, <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a><span class="co">#&gt; [1] &quot;consolidated.db&quot; &quot;last_OK&quot;</span></span></code></pre></div>
+<p>The individual result files (only the successful ones) have been
+replaced by a single database. All of <code>Piecemeal</code>’s methods
+access these transparently.</p>
 <p>Lastly, suppose that we want to run additional 2 replications of each
 treatment combination. We can add more replications, and the simulation
 will pick up where it left off.</p>
-<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">nrep</span>(<span class="dv">5</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">nrep</span>(<span class="dv">5</span>)</span></code></pre></div>
 <p>Incidentally, we can estimate how much longer the simulation will
 take based on the past runs. (This can also be run while the simulation
 is running.)</p>
-<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">eta</span>()</span>
-<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a><span class="co">#&gt; Finding running workers</span></span>
-<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a><span class="co">#&gt; Scanning individual runs</span></span>
-<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation ETA calculation</span></span>
-<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpeqR4vl/piecemeal_demo </span></span>
-<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a><span class="co">#&gt; Based on 23 completions in 0.2 secs </span></span>
-<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-10"><a href="#cb26-10" tabindex="-1"></a><span class="co">#&gt; Time per completion: 0.009 secs </span></span>
-<span id="cb26-11"><a href="#cb26-11" tabindex="-1"></a><span class="co">#&gt; Completion rate: 113 per sec </span></span>
-<span id="cb26-12"><a href="#cb26-12" tabindex="-1"></a><span class="co">#&gt; Estimated time left: 0.1 secs </span></span>
-<span id="cb26-13"><a href="#cb26-13" tabindex="-1"></a><span class="co">#&gt; Estimated completion time: 2026-03-09 15:46:26 </span></span>
-<span id="cb26-14"><a href="#cb26-14" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb26-15"><a href="#cb26-15" tabindex="-1"></a><span class="co">#&gt; In progress (approximate): 0</span></span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">eta</span>()</span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a><span class="co">#&gt; Finding running workers</span></span>
+<span id="cb29-3"><a href="#cb29-3" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb29-4"><a href="#cb29-4" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
+<span id="cb29-5"><a href="#cb29-5" tabindex="-1"></a><span class="co">#&gt; Scanning consolidated runs</span></span>
+<span id="cb29-6"><a href="#cb29-6" tabindex="-1"></a><span class="co">#&gt; A Piecemeal simulation ETA calculation</span></span>
+<span id="cb29-7"><a href="#cb29-7" tabindex="-1"></a><span class="co">#&gt; Output directory: /tmp/RtmpGEUHQA/piecemeal_demo </span></span>
+<span id="cb29-8"><a href="#cb29-8" tabindex="-1"></a><span class="co">#&gt; Based on 23 completions in 0.2 secs </span></span>
+<span id="cb29-9"><a href="#cb29-9" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb29-10"><a href="#cb29-10" tabindex="-1"></a><span class="co">#&gt; Time per completion: 0.009 secs </span></span>
+<span id="cb29-11"><a href="#cb29-11" tabindex="-1"></a><span class="co">#&gt; Completion rate: 111 per sec </span></span>
+<span id="cb29-12"><a href="#cb29-12" tabindex="-1"></a><span class="co">#&gt; Estimated time left: 0.1 secs </span></span>
+<span id="cb29-13"><a href="#cb29-13" tabindex="-1"></a><span class="co">#&gt; Estimated completion time: 2026-10-08 16:27:47 </span></span>
+<span id="cb29-14"><a href="#cb29-14" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb29-15"><a href="#cb29-15" tabindex="-1"></a><span class="co">#&gt; In progress (approximate): 0</span></span></code></pre></div>
 <p><code>sim$status()</code> will also calculate and print the estimate,
 but it is typically much slower.</p>
 <p>In any case, we resume our run:</p>
-<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
-<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a><span class="co">#&gt; Starting 16 runs. (24 already done.)</span></span>
-<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a><span class="co">#&gt;    Status Runs</span></span>
-<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a><span class="co">#&gt; 1      OK   16</span></span>
-<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a><span class="co">#&gt; 2 SKIPPED   24</span></span>
-<span id="cb27-8"><a href="#cb27-8" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
-<span id="cb27-9"><a href="#cb27-9" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
-<span id="cb27-10"><a href="#cb27-10" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
-<span id="cb27-11"><a href="#cb27-11" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
-<span id="cb27-12"><a href="#cb27-12" tabindex="-1"></a><span class="co">#&gt; 1  1  1  1 0.2655087     1</span></span>
-<span id="cb27-13"><a href="#cb27-13" tabindex="-1"></a><span class="co">#&gt; 2  1  1  1 0.1848823     2</span></span>
-<span id="cb27-14"><a href="#cb27-14" tabindex="-1"></a><span class="co">#&gt; 3  1  1  1 0.1680415     3</span></span>
-<span id="cb27-15"><a href="#cb27-15" tabindex="-1"></a><span class="co">#&gt; 4  1  1  1 0.5858003     4</span></span>
-<span id="cb27-16"><a href="#cb27-16" tabindex="-1"></a><span class="co">#&gt; 5  1  1  1 0.2002145     5</span></span>
-<span id="cb27-17"><a href="#cb27-17" tabindex="-1"></a><span class="co">#&gt; 6  2  1  2 0.2655087     1</span></span>
-<span id="cb27-18"><a href="#cb27-18" tabindex="-1"></a><span class="co">#&gt; 7  2  1  2 0.1848823     2</span></span>
-<span id="cb27-19"><a href="#cb27-19" tabindex="-1"></a><span class="co">#&gt; 8  2  1  2 0.1680415     3</span></span>
-<span id="cb27-20"><a href="#cb27-20" tabindex="-1"></a><span class="co">#&gt; 9  2  1  2 0.5858003     4</span></span>
-<span id="cb27-21"><a href="#cb27-21" tabindex="-1"></a><span class="co">#&gt; 10 2  1  2 0.2002145     5</span></span>
-<span id="cb27-22"><a href="#cb27-22" tabindex="-1"></a><span class="co">#&gt; 11 1 27 27 0.2655087     1</span></span>
-<span id="cb27-23"><a href="#cb27-23" tabindex="-1"></a><span class="co">#&gt; 12 1 27 27 0.1848823     2</span></span>
-<span id="cb27-24"><a href="#cb27-24" tabindex="-1"></a><span class="co">#&gt; 13 1 27 27 0.1680415     3</span></span>
-<span id="cb27-25"><a href="#cb27-25" tabindex="-1"></a><span class="co">#&gt; 14 1 27 27 0.5858003     4</span></span>
-<span id="cb27-26"><a href="#cb27-26" tabindex="-1"></a><span class="co">#&gt; 15 1 27 27 0.2002145     5</span></span>
-<span id="cb27-27"><a href="#cb27-27" tabindex="-1"></a><span class="co">#&gt; 16 2 27 54 0.2655087     1</span></span>
-<span id="cb27-28"><a href="#cb27-28" tabindex="-1"></a><span class="co">#&gt; 17 2 27 54 0.1848823     2</span></span>
-<span id="cb27-29"><a href="#cb27-29" tabindex="-1"></a><span class="co">#&gt; 18 2 27 54 0.1680415     3</span></span>
-<span id="cb27-30"><a href="#cb27-30" tabindex="-1"></a><span class="co">#&gt; 19 2 27 54 0.5858003     4</span></span>
-<span id="cb27-31"><a href="#cb27-31" tabindex="-1"></a><span class="co">#&gt; 20 2 27 54 0.2002145     5</span></span>
-<span id="cb27-32"><a href="#cb27-32" tabindex="-1"></a><span class="co">#&gt; 21 1  3  3 0.2655087     1</span></span>
-<span id="cb27-33"><a href="#cb27-33" tabindex="-1"></a><span class="co">#&gt; 22 1  3  3 0.1848823     2</span></span>
-<span id="cb27-34"><a href="#cb27-34" tabindex="-1"></a><span class="co">#&gt; 23 1  3  3 0.1680415     3</span></span>
-<span id="cb27-35"><a href="#cb27-35" tabindex="-1"></a><span class="co">#&gt; 24 1  3  3 0.5858003     4</span></span>
-<span id="cb27-36"><a href="#cb27-36" tabindex="-1"></a><span class="co">#&gt; 25 1  3  3 0.2002145     5</span></span>
-<span id="cb27-37"><a href="#cb27-37" tabindex="-1"></a><span class="co">#&gt; 26 2  9 18 0.2655087     1</span></span>
-<span id="cb27-38"><a href="#cb27-38" tabindex="-1"></a><span class="co">#&gt; 27 2  9 18 0.1848823     2</span></span>
-<span id="cb27-39"><a href="#cb27-39" tabindex="-1"></a><span class="co">#&gt; 28 2  9 18 0.1680415     3</span></span>
-<span id="cb27-40"><a href="#cb27-40" tabindex="-1"></a><span class="co">#&gt; 29 2  9 18 0.5858003     4</span></span>
-<span id="cb27-41"><a href="#cb27-41" tabindex="-1"></a><span class="co">#&gt; 30 2  9 18 0.2002145     5</span></span>
-<span id="cb27-42"><a href="#cb27-42" tabindex="-1"></a><span class="co">#&gt; 31 2  3  6 0.2655087     1</span></span>
-<span id="cb27-43"><a href="#cb27-43" tabindex="-1"></a><span class="co">#&gt; 32 2  3  6 0.1848823     2</span></span>
-<span id="cb27-44"><a href="#cb27-44" tabindex="-1"></a><span class="co">#&gt; 33 2  3  6 0.1680415     3</span></span>
-<span id="cb27-45"><a href="#cb27-45" tabindex="-1"></a><span class="co">#&gt; 34 2  3  6 0.5858003     4</span></span>
-<span id="cb27-46"><a href="#cb27-46" tabindex="-1"></a><span class="co">#&gt; 35 2  3  6 0.2002145     5</span></span>
-<span id="cb27-47"><a href="#cb27-47" tabindex="-1"></a><span class="co">#&gt; 36 1  9  9 0.2655087     1</span></span>
-<span id="cb27-48"><a href="#cb27-48" tabindex="-1"></a><span class="co">#&gt; 37 1  9  9 0.1848823     2</span></span>
-<span id="cb27-49"><a href="#cb27-49" tabindex="-1"></a><span class="co">#&gt; 38 1  9  9 0.1680415     3</span></span>
-<span id="cb27-50"><a href="#cb27-50" tabindex="-1"></a><span class="co">#&gt; 39 1  9  9 0.5858003     4</span></span>
-<span id="cb27-51"><a href="#cb27-51" tabindex="-1"></a><span class="co">#&gt; 40 1  9  9 0.2002145     5</span></span></code></pre></div>
+<div class="sourceCode" id="cb30"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">run</span>()</span>
+<span id="cb30-2"><a href="#cb30-2" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb30-3"><a href="#cb30-3" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
+<span id="cb30-4"><a href="#cb30-4" tabindex="-1"></a><span class="co">#&gt; ℹ Starting 16 runs (24 already done).</span></span>
+<span id="cb30-5"><a href="#cb30-5" tabindex="-1"></a><span class="co">#&gt; Run summary:</span></span>
+<span id="cb30-6"><a href="#cb30-6" tabindex="-1"></a><span class="co">#&gt;   OK: 16</span></span>
+<span id="cb30-7"><a href="#cb30-7" tabindex="-1"></a><span class="co">#&gt;   SKIPPED: 24</span></span>
+<span id="cb30-8"><a href="#cb30-8" tabindex="-1"></a>sim<span class="sc">$</span><span class="fu">result_df</span>()</span>
+<span id="cb30-9"><a href="#cb30-9" tabindex="-1"></a><span class="co">#&gt; Finding individual runs</span></span>
+<span id="cb30-10"><a href="#cb30-10" tabindex="-1"></a><span class="co">#&gt; Finding consolidated runs</span></span>
+<span id="cb30-11"><a href="#cb30-11" tabindex="-1"></a><span class="co">#&gt;    x  y  p         u .seed</span></span>
+<span id="cb30-12"><a href="#cb30-12" tabindex="-1"></a><span class="co">#&gt; 1  1  9  9 0.5858003     4</span></span>
+<span id="cb30-13"><a href="#cb30-13" tabindex="-1"></a><span class="co">#&gt; 2  1  9  9 0.2002145     5</span></span>
+<span id="cb30-14"><a href="#cb30-14" tabindex="-1"></a><span class="co">#&gt; 3  1  3  3 0.5858003     4</span></span>
+<span id="cb30-15"><a href="#cb30-15" tabindex="-1"></a><span class="co">#&gt; 4  1  3  3 0.2002145     5</span></span>
+<span id="cb30-16"><a href="#cb30-16" tabindex="-1"></a><span class="co">#&gt; 5  2 27 54 0.5858003     4</span></span>
+<span id="cb30-17"><a href="#cb30-17" tabindex="-1"></a><span class="co">#&gt; 6  2 27 54 0.2002145     5</span></span>
+<span id="cb30-18"><a href="#cb30-18" tabindex="-1"></a><span class="co">#&gt; 7  2  9 18 0.5858003     4</span></span>
+<span id="cb30-19"><a href="#cb30-19" tabindex="-1"></a><span class="co">#&gt; 8  2  9 18 0.2002145     5</span></span>
+<span id="cb30-20"><a href="#cb30-20" tabindex="-1"></a><span class="co">#&gt; 9  2  3  6 0.5858003     4</span></span>
+<span id="cb30-21"><a href="#cb30-21" tabindex="-1"></a><span class="co">#&gt; 10 2  3  6 0.2002145     5</span></span>
+<span id="cb30-22"><a href="#cb30-22" tabindex="-1"></a><span class="co">#&gt; 11 2  1  2 0.5858003     4</span></span>
+<span id="cb30-23"><a href="#cb30-23" tabindex="-1"></a><span class="co">#&gt; 12 2  1  2 0.2002145     5</span></span>
+<span id="cb30-24"><a href="#cb30-24" tabindex="-1"></a><span class="co">#&gt; 13 1  1  1 0.5858003     4</span></span>
+<span id="cb30-25"><a href="#cb30-25" tabindex="-1"></a><span class="co">#&gt; 14 1  1  1 0.2002145     5</span></span>
+<span id="cb30-26"><a href="#cb30-26" tabindex="-1"></a><span class="co">#&gt; 15 1 27 27 0.5858003     4</span></span>
+<span id="cb30-27"><a href="#cb30-27" tabindex="-1"></a><span class="co">#&gt; 16 1 27 27 0.2002145     5</span></span>
+<span id="cb30-28"><a href="#cb30-28" tabindex="-1"></a><span class="co">#&gt; 17 1  9  9 0.2655087     1</span></span>
+<span id="cb30-29"><a href="#cb30-29" tabindex="-1"></a><span class="co">#&gt; 18 1  9  9 0.1848823     2</span></span>
+<span id="cb30-30"><a href="#cb30-30" tabindex="-1"></a><span class="co">#&gt; 19 1  9  9 0.1680415     3</span></span>
+<span id="cb30-31"><a href="#cb30-31" tabindex="-1"></a><span class="co">#&gt; 20 1  3  3 0.2655087     1</span></span>
+<span id="cb30-32"><a href="#cb30-32" tabindex="-1"></a><span class="co">#&gt; 21 1  3  3 0.1848823     2</span></span>
+<span id="cb30-33"><a href="#cb30-33" tabindex="-1"></a><span class="co">#&gt; 22 1  3  3 0.1680415     3</span></span>
+<span id="cb30-34"><a href="#cb30-34" tabindex="-1"></a><span class="co">#&gt; 23 2 27 54 0.2655087     1</span></span>
+<span id="cb30-35"><a href="#cb30-35" tabindex="-1"></a><span class="co">#&gt; 24 2 27 54 0.1848823     2</span></span>
+<span id="cb30-36"><a href="#cb30-36" tabindex="-1"></a><span class="co">#&gt; 25 2 27 54 0.1680415     3</span></span>
+<span id="cb30-37"><a href="#cb30-37" tabindex="-1"></a><span class="co">#&gt; 26 2  9 18 0.2655087     1</span></span>
+<span id="cb30-38"><a href="#cb30-38" tabindex="-1"></a><span class="co">#&gt; 27 2  9 18 0.1848823     2</span></span>
+<span id="cb30-39"><a href="#cb30-39" tabindex="-1"></a><span class="co">#&gt; 28 2  9 18 0.1680415     3</span></span>
+<span id="cb30-40"><a href="#cb30-40" tabindex="-1"></a><span class="co">#&gt; 29 2  3  6 0.2655087     1</span></span>
+<span id="cb30-41"><a href="#cb30-41" tabindex="-1"></a><span class="co">#&gt; 30 2  3  6 0.1848823     2</span></span>
+<span id="cb30-42"><a href="#cb30-42" tabindex="-1"></a><span class="co">#&gt; 31 2  3  6 0.1680415     3</span></span>
+<span id="cb30-43"><a href="#cb30-43" tabindex="-1"></a><span class="co">#&gt; 32 2  1  2 0.2655087     1</span></span>
+<span id="cb30-44"><a href="#cb30-44" tabindex="-1"></a><span class="co">#&gt; 33 2  1  2 0.1848823     2</span></span>
+<span id="cb30-45"><a href="#cb30-45" tabindex="-1"></a><span class="co">#&gt; 34 2  1  2 0.1680415     3</span></span>
+<span id="cb30-46"><a href="#cb30-46" tabindex="-1"></a><span class="co">#&gt; 35 1  1  1 0.2655087     1</span></span>
+<span id="cb30-47"><a href="#cb30-47" tabindex="-1"></a><span class="co">#&gt; 36 1  1  1 0.1848823     2</span></span>
+<span id="cb30-48"><a href="#cb30-48" tabindex="-1"></a><span class="co">#&gt; 37 1  1  1 0.1680415     3</span></span>
+<span id="cb30-49"><a href="#cb30-49" tabindex="-1"></a><span class="co">#&gt; 38 1 27 27 0.2655087     1</span></span>
+<span id="cb30-50"><a href="#cb30-50" tabindex="-1"></a><span class="co">#&gt; 39 1 27 27 0.1848823     2</span></span>
+<span id="cb30-51"><a href="#cb30-51" tabindex="-1"></a><span class="co">#&gt; 40 1 27 27 0.1680415     3</span></span></code></pre></div>
 
 
 

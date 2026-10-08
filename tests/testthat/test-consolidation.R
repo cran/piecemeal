@@ -4,8 +4,18 @@ test_that("Consolidation stores and retrieves results correctly", {
   sim$factorial(a = 1:2, b = 1:2)$nrep(2)
   sim$worker(function(a, b, .seed) list(result = a + b + .seed))
 
+  # Before any consolidation, last_consolidated() returns NA
+  expect_true(is.na(sim$last_consolidated()))
+  expect_output(print(sim$status()), "Last consolidation: never")
+  expect_output(print(sim$status()), "Last successful completion: never")
+
   # Run the simulation
   sim$run(shuffle = FALSE)
+
+  # After running but before consolidating, last_consolidated() is still NA
+  expect_true(is.na(sim$last_consolidated()))
+  expect_output(print(sim$status()), "Last consolidation: never")
+  expect_output(print(sim$status()), "Last successful completion: .* (.* ago)")
 
   # Check that results exist
   initial_files <- list.files(outdir, pattern = "\\.rds$", recursive = TRUE)
@@ -19,6 +29,13 @@ test_that("Consolidation stores and retrieves results correctly", {
   # Consolidate the results
   count <- sim$consolidate()
   expect_true(count > 0)
+
+  # After consolidation, last_consolidated() returns a recent timestamp
+  t_consol <- sim$last_consolidated()
+  expect_s3_class(t_consol, "POSIXct")
+  expect_true(!is.na(t_consol))
+  expect_output(print(sim$status()), "Last consolidation: .* (.* ago)")
+  expect_output(print(sim$status()), "Last successful completion: .* (.* ago)")
 
   # Check that files were removed
   remaining_files <- list.files(outdir, pattern = "\\.rds$", recursive = TRUE)
@@ -64,8 +81,14 @@ test_that("Consolidation only consolidates successful runs", {
     list(result = a)
   })
 
+  # Before any run, last_OK() returns NA
+  expect_true(is.na(sim$last_OK()))
+
   # Run the simulation (will have errors)
   suppressMessages(sim$run(shuffle = FALSE))
+
+  # Two runs succeeded, so last_OK is now set
+  expect_true(!is.na(sim$last_OK()))
 
   # Count files before consolidation
   before_files <- list.files(outdir, pattern = "\\.rds$", recursive = TRUE)
@@ -115,6 +138,17 @@ test_that("Consolidation can be called multiple times safely", {
   # Consolidate all files
   count <- sim$consolidate()
   expect_true(count > 0)
+  t1 <- sim$last_consolidated()
+  expect_true(!is.na(t1))
+
+  # Run more replications and consolidate again; timestamp should advance
+  sim$nrep(2)
+  sim$run(shuffle = FALSE)
+  Sys.sleep(1) # ensure mtime advances
+  count3 <- sim$consolidate()
+  expect_true(count3 > 0)
+  t2 <- sim$last_consolidated()
+  expect_true(t2 >= t1)
 
   # Try to consolidate again (should return 0 since no files left)
   count2 <- sim$consolidate()
@@ -278,7 +312,7 @@ test_that("status() works efficiently with consolidated results", {
   # Check status after consolidation
   # This tests that status() correctly counts consolidated files without reading blob contents
   status_after <- sim$status()
-  expect_equal(status_before["Done"], status_after["Done"])
+  expect_equal(status_before["Done"], status_after["Done & consolidated"], ignore_attr = TRUE)
   
   # Error should still be present
   expect_true(any(grepl("Intentional error", names(status_after))))
@@ -309,12 +343,13 @@ test_that("status() counts only consolidated successful runs", {
   
   # Status after consolidation - should still be all Done
   status_after <- sim$status()
-  expect_equal(as.numeric(status_after["Done"]), 5)
+  expect_equal(as.numeric(status_after["Done & consolidated"]), 5)
   expect_equal(sum(status_after), 5)
   
   # The results should be identical
   expect_equal(as.numeric(status_before), as.numeric(status_after))
-  expect_equal(names(status_before), names(status_after))
+  expect_equal(names(status_before), "Done")
+  expect_equal(names(status_after), "Done & consolidated")
   
   unlink(outdir, recursive = TRUE)
 })
@@ -364,4 +399,3 @@ test_that("run_config() skips runs already in consolidated database", {
 
   unlink(outdir, recursive = TRUE)
 })
-

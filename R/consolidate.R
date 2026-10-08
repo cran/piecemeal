@@ -1,6 +1,5 @@
 #' @importFrom DBI dbConnect dbDisconnect dbExecute dbGetQuery dbExistsTable
 #' @importFrom RSQLite SQLite
-#' @importFrom cli cli_progress_along cli_progress_message cli_progress_done
 #' @keywords internal
 #' @noRd
 NULL
@@ -10,10 +9,11 @@ NULL
 #' @param mode Either "read" or "write". If "read" (default), opens the database as 
 #'   read-only and returns NULL if the database doesn't exist. If "write", creates the 
 #'   database and table if they don't exist and opens with write permissions.
+#' @param autoclose automatically close the connection when the calling function exits; requires the calling function to call all subsequent [on.exit()]s with `add = TRUE`.
 #' @return A database connection, or NULL if mode="read" and database doesn't exist
 #' @keywords internal
 #' @noRd
-db_connect <- function(outdir, mode = c("read", "write")) {
+db_connect <- function(outdir, mode = c("read", "write"), autoclose = TRUE) {
   mode <- match.arg(mode)
   
   db_path <- file.path(outdir, "consolidated.db")
@@ -45,6 +45,10 @@ db_connect <- function(outdir, mode = c("read", "write")) {
     }
   }
 
+  if (autoclose)
+    do.call(on.exit, list(substitute(DBI::dbDisconnect(con)), add = TRUE),
+            envir = parent.frame())
+
   con
 }
 
@@ -73,7 +77,6 @@ db_get_result <- function(con, filename) {
   if (is.character(con)) {
     con <- db_connect(con)
     if (is.null(con)) return(empty_result)
-    on.exit(DBI::dbDisconnect(con), add = TRUE)
   }
   
   result <- DBI::dbGetQuery(con, "
@@ -88,7 +91,7 @@ db_get_result <- function(con, filename) {
   on.exit(close(raw_con), add = TRUE)
 
   gz_con <- gzcon(raw_con)
-  readRDS(gz_con)
+  readRDS(gz_con) |> convert_old_format(filename)
 }
 
 #' List all filenames in the consolidated database
@@ -112,7 +115,6 @@ db_has_result <- function(con, filename) {
   if (is.character(con)) {
     con <- db_connect(con)
     if (is.null(con)) return(FALSE)
-    on.exit(DBI::dbDisconnect(con), add = TRUE)
   }
 
   # Check if the filename exists in the database
@@ -136,7 +138,7 @@ consolidate_results <- function(outdir) {
 
   lock <- filelock::lock(lock_path, timeout = 0)
   if (is.null(lock)) {
-    message("Another process is consolidating. Skipping.")
+    cli_alert_info("Another process is consolidating. Skipping.")
     return(0)
   }
 
@@ -153,13 +155,12 @@ consolidate_results <- function(outdir) {
   if (length(files_to_consolidate) == 0) return(0)
 
   con <- db_connect(outdir, mode = "write")
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
 
   count <- 0
   # Note: Future optimization could batch multiple inserts in a single transaction
   # for improved performance when consolidating many files
   
-  for (i in cli::cli_progress_along(files_to_consolidate, "Consolidating files")) {
+  for (i in cli_progress_along(files_to_consolidate, "Consolidating files")) {
     file_path <- files_to_consolidate[i]
     # Only consolidate if it's a successful run
     if (safe_readRDS(file_path)$OK) {
@@ -232,8 +233,6 @@ get_file_mtimes <- function(outdir, files) {
     cli_progress_message("Scanning consolidated runs")
     con <- db_connect(outdir)
     if (!is.null(con)) {
-      on.exit(DBI::dbDisconnect(con), add = TRUE)
-      
       consolidated_files <- files[is_consolidated]
       basenames <- basename(consolidated_files)
       
